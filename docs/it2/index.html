@@ -569,6 +569,246 @@ LABS.find(x=>x.id==='ads').render=improvedAds;
 
 function capacityVisual(rate,fixed,limit,ms){const g=ui('div','capacity-visual');const f=ui('section','capacity-cell'),c=ui('section','capacity-cell');const concurrency=Math.ceil(Math.min(rate,limit)*ms/1000);f.append(ui('strong','','Festes Hosting'),note('Eine feste Modellkapazität: '+integer(fixed)+' Requests/s'));const a=ui('div','capacity-slots');const fixedSlot=ui('span','slot fixed-slot',integer(Math.min(rate,fixed))+' / '+fixed+' r/s');a.append(fixedSlot);f.append(a,note(rate>fixed?integer(rate-fixed)+' r/s über Kapazität → im Modell Fehler (z. B. 503).':'Keine Überlast in dieser Stunde.'));c.append(ui('strong','','Serverless'),note('Benötigte parallele Ausführungen: '+concurrency+' (bei '+ms+' ms)'));const slots=ui('div','capacity-slots');const shown=Math.min(18,concurrency);for(let i=0;i<shown;i++)slots.append(ui('span','slot cloud-slot',''));if(concurrency>shown)slots.append(ui('span','slot-more','+'+(concurrency-shown)));c.append(slots,note(rate>limit?integer(rate-limit)+' r/s über Cloud-Modelllimit → mögliche Drosselung (z. B. 429).':'Modell skaliert auf benötigte Ausführungen. Keine zusätzlichen Fehler.'));g.append(f,c);return g}
 
+/* Labs 14.12.: Router, Upload, Git, JSON lesen, Fake Site. Alle Daten fiktiv und lokal; es werden keine Anfragen gesendet. */
+(function(){
+const css=`.x-zones{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0}
+.x-zone{border:1px solid var(--lab-border,#d6dde3);border-radius:8px;padding:8px;background:#fff;min-height:96px}
+.x-zone h4{margin:0 0 6px;font-size:13px}
+.x-zone.hot{border-color:#2465a2;box-shadow:0 0 0 2px #2465a233}
+.x-zone small{display:block;color:#51626f;margin-top:4px}
+.x-tree{font:12px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;background:#f6f8fa;border:1px solid #e0e6eb;border-radius:6px;padding:8px;white-space:pre;overflow:auto}
+.x-steps{margin:6px 0;padding-left:20px}.x-steps li{margin:3px 0}
+.x-ok{color:#1d6b48;font-weight:600}.x-bad{color:#a5352a;font-weight:600}
+.x-json{font:13px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace;background:#1d2b37;color:#dbe8f1;border-radius:6px;padding:10px;white-space:pre;overflow:auto;max-height:380px}
+.x-json .k{color:#9cc8ef}.x-json .w{cursor:pointer;border-radius:3px;padding:0 2px}.x-json .w:hover{background:#ffffff26}.x-json .s{color:#b7e3a6}.x-json .n{color:#f3c98b}.x-json .b{color:#e9a6d6}
+.x-site{border:1px solid var(--lab-border,#d6dde3);border-radius:8px;overflow:hidden;background:#fff}
+.x-bar{background:#eef1f4;padding:6px 10px;font:12px ui-monospace,Consolas,monospace;border-bottom:1px solid #dde3e8}
+.x-site .x-body{padding:10px}
+.x-site input{display:block;width:100%;margin:4px 0 8px;padding:6px;border:1px solid #c9d2da;border-radius:5px;font:inherit}
+.x-hash mark{background:#ffe08a}
+@media (max-width:760px){.x-zones{grid-template-columns:1fr}}`;
+const st=document.createElement('style');st.textContent=css;document.head.append(st);
+const H=(tag,cls,text)=>ui(tag,cls,text);
+function steps(items){const ol=H('ol','x-steps');for(const [t,ok] of items){const li=H('li');const s=H('span',ok===true?'x-ok':ok===false?'x-bad':'',t);li.append(s);ol.append(li)}return ol}
+
+Object.assign(SOURCES,{
+ rfc1918:['RFC 1918 · Private Adressbereiche','https://www.rfc-editor.org/rfc/rfc1918'],
+ dhcp:['RFC 2131 · DHCP','https://www.rfc-editor.org/rfc/rfc2131'],
+ dns:['Cloudflare · Was ist DNS?','https://www.cloudflare.com/de-de/learning/dns/what-is-dns/'],
+ gitbasics:['Pro Git · Änderungen speichern','https://git-scm.com/book/de/v2/Git-Grundlagen-%C3%84nderungen-nachverfolgen-und-im-Repository-speichern'],
+ gitrevert:['Git · git revert','https://git-scm.com/docs/git-revert'],
+ gitbranch:['Pro Git · Branches','https://git-scm.com/book/de/v2/Git-Branching-Branches-auf-einen-Blick'],
+ passkeys:['passkeys.dev · Was sind Passkeys?','https://passkeys.dev/'],
+ pwned:['Have I Been Pwned · Pwned Passwords API','https://haveibeenpwned.com/API/v3#PwnedPasswords']
+});
+
+/* ---------------- 1 Router ---------------- */
+function labRouter(root){
+ const PUBLIC='203.0.113.57',SERVER='192.168.178.20';
+ const cfg={zugang:'',dhcp:true,dns:'auto',fwd:false};
+ let laptop=null;
+ const a=pane('1 · Router-Oberfläche'),b=pane('2 · Ihr Netz zu Hause'),c=pane('3 · Was passiert?'),g=grid(a,b,c);g.classList.add('three');root.append(g);
+ a.append(note('Ihr Provider hat Ihnen geschickt: Zugangskennung kunde-4711@isp.example'));
+ const zug=field(a,'Zugangskennung (Internet)','');zug.placeholder='kunde-…@isp.example';
+ const dhcp=check(a,'DHCP-Server an (verteilt Adressen im Heimnetz)',true);
+ const dns=pick(a,'DNS-Server für das Heimnetz',[['auto','automatisch vom Provider'],['falsch','manuell: 192.168.178.53'],['quad9','manuell: 9.9.9.9']],'auto');
+ const fwd=check(a,'Portweiterleitung: Port 80 → '+SERVER+' (Raspberry Pi)',false);
+ a.append(act('Einstellungen übernehmen',()=>{read();out(result('Gespeichert','Der Router arbeitet mit den neuen Einstellungen. Verbinden Sie den Laptop neu, wenn Sie DHCP geändert haben.'))},true));
+ const fall=pick(a,'Störfall üben',[['','– Störfall auswählen –'],['d','„Mein Laptop hat kein Internet“'],['n','„Google geht nicht, aber 9.9.9.9 antwortet“'],['z','„Seit dem Routertausch ist alles offline“'],['f','„Meine Seite auf dem Pi ist von außen nicht erreichbar“']],'');
+ fall.onchange=()=>{const v=fall.value;if(!v)return;zug.value='kunde-4711@isp.example';dhcp.checked=true;dns.value='auto';fwd.checked=true;if(v==='d')dhcp.checked=false;if(v==='n')dns.value='falsch';if(v==='z')zug.value='kunde-4117@isp.example';if(v==='f')fwd.checked=false;read();laptop=null;draw();out(result('Störfall geladen','Testen Sie mit den Knöpfen in der Mitte, finden Sie die Ursache in der Router-Oberfläche und beheben Sie sie.'))};
+ function read(){cfg.zugang=zug.value.trim();cfg.dhcp=dhcp.checked;cfg.dns=dns.value;cfg.fwd=fwd.checked;draw()}
+ const online=()=>cfg.zugang==='kunde-4711@isp.example';
+ const net=H('div');b.append(net);
+ const tests=H('div','lab-choices');b.append(tests);
+ tests.append(act('Laptop mit WLAN verbinden',connect),act('Laptop: www.fetchncatch.example öffnen',browse),act('Laptop: 9.9.9.9 anpingen',ping),act('Externer Rechner: http://'+PUBLIC+'/',outside),act('Externer Rechner: http://'+SERVER+'/',outsidePrivate));
+ const res=H('div');c.append(res);
+ function out(...n){res.replaceChildren(...n);revealResult(res)}
+ function draw(){net.replaceChildren(code(
+`Internet
+   │  außen: ${online()?PUBLIC:'offline'}
+ Router
+   │  innen: 192.168.178.1
+   ├─ Laptop  ${laptop||'–'}
+   └─ Pi      ${SERVER}
+              (fest, Webserver :80)`))}
+ function connect(){read();laptop=cfg.dhcp?'192.168.178.23':'169.254.17.4';
+  out(cfg.dhcp?result('Adresse erhalten','DHCP: Laptop fragt „Wer gibt mir eine Adresse?“. Router antwortet: IP 192.168.178.23, Gateway 192.168.178.1, DNS 192.168.178.1.',true):result('Keine Adresse vom Router','Niemand antwortet auf die DHCP-Anfrage. Der Laptop gibt sich selbst 169.254.17.4. Damit erreicht er weder den Router noch das Internet.',false));draw()}
+ function ping(){read();if(!laptop)return out(result('Erst verbinden','Der Laptop ist noch nicht im WLAN.',false));
+  const s=[['Laptop hat Adresse '+laptop,laptop.startsWith('192.')]];
+  if(!laptop.startsWith('192.'))return out(steps(s),result('Kein Weg nach draußen','Ohne gültige Adresse kennt der Laptop kein Gateway.',false));
+  s.push(['Paket an Gateway 192.168.178.1',true]);
+  if(!online()){s.push(['Router hat keine Internetverbindung (Zugangskennung falsch)',false]);return out(steps(s),result('Zeitüberschreitung','Der Router kann nichts weiterleiten.',false))}
+  s.push(['NAT: Router ersetzt Absender '+laptop+' durch '+PUBLIC,true],['Antwort von 9.9.9.9 an '+PUBLIC+', Router gibt sie an '+laptop+' zurück',true]);
+  out(steps(s),result('Antwort von 9.9.9.9','Das Internet funktioniert, auch ohne DNS: Hier wurde eine IP-Adresse benutzt, kein Name.',true))}
+ function browse(){read();if(!laptop)return out(result('Erst verbinden','Der Laptop ist noch nicht im WLAN.',false));
+  const s=[['Laptop hat Adresse '+laptop,laptop.startsWith('192.')]];
+  if(!laptop.startsWith('192.'))return out(steps(s),result('Seite nicht erreichbar','Keine gültige Adresse, kein DNS, kein Gateway.',false));
+  if(!online()){s.push(['DNS-Frage an den Router: Wer ist www.fetchncatch.example?',true],['Router fragt den Provider-DNS … keine Internetverbindung',false]);return out(steps(s),result('DNS_PROBE_FINISHED_NO_INTERNET','Der Router selbst ist nicht online. Prüfen Sie die Zugangskennung.',false))}
+  if(cfg.dns==='falsch'){s.push(['DNS-Frage an 192.168.178.53 … niemand antwortet',false]);return out(steps(s),result('Server nicht gefunden','Das Internet geht (ping 9.9.9.9 klappt), aber Namen werden nicht aufgelöst. Typisches DNS-Problem.',false))}
+  s.push(['DNS: www.fetchncatch.example → 198.51.100.80',true],['HTTP-Request an 198.51.100.80, Absender nach NAT: '+PUBLIC,true],['200 OK, der Router leitet die Antwort an '+laptop+' weiter',true]);
+  out(steps(s),result('Seite geladen','Name → IP (DNS), dann Request (HTTP). Der Webserver sieht nur '+PUBLIC+', nicht '+laptop+'.',true))}
+ function outside(){read();const s=[['Externer Rechner sendet GET / an '+PUBLIC+':80',true]];
+  if(!online()){s.push(['Diese Adresse ist gerade nicht vergeben: Router offline',false]);return out(steps(s),result('Zeitüberschreitung','Ohne Internetverbindung ist der Router von außen unsichtbar.',false))}
+  if(!cfg.fwd){s.push(['Router empfängt die Anfrage. Kein Gerät im Heimnetz hat sie angefordert.',true],['Keine Portweiterleitung: Router verwirft die Anfrage',false]);return out(steps(s),result('Verbindung abgelehnt','Gut für die Sicherheit: Von außen kommt niemand ungefragt ins Heimnetz. Für einen eigenen Webserver brauchen Sie eine Weiterleitung.',false))}
+  s.push(['Portweiterleitung: Port 80 → '+SERVER+':80',true],['Raspberry Pi antwortet 200 OK',true]);
+  out(steps(s),result('Seite vom Pi geladen','Jetzt ist der Pi aus dem Internet erreichbar, mit allen Risiken: Updates, Passwörter, Angriffe. Die öffentliche IP kann sich außerdem täglich ändern.',true))}
+ function outsidePrivate(){out(steps([['Externer Rechner sendet GET / an '+SERVER,true],['192.168.x.x ist ein privater Bereich und wird im Internet nicht weitergeleitet',false]]),result('Nicht erreichbar','Dieselbe Adresse 192.168.178.20 gibt es in Millionen Heimnetzen. Von außen zählt nur die öffentliche Adresse des Routers.',false))}
+ draw();out(note('Stellen Sie den Router ein und testen Sie dann mit den Knöpfen in der Mitte.'));
+}
+
+/* ---------------- 2 Upload & Document Root ---------------- */
+function labUpload(root){
+ const local={'index.html':'','kontakt.html':'<h1>Kontakt</h1>','css/style.css':'h1{color:navy}','bilder/Logo.JPG':'[Bild]'};
+ let imgName='bilder/Logo.JPG',src='bilder/logo.jpg';
+ const ROOT='/home/kunde42/htdocs/';let server={'/home/kunde42/logs/access.log':'[Log]'};
+ const a=pane('1 · Ihr Rechner'),b=pane('2 · Server (SFTP)'),c=pane('3 · Browser'),g=grid(a,b,c);g.classList.add('three');root.append(g);
+ const localTree=H('div','x-tree');a.append(localTree);
+ const srcField=field(a,'Im index.html: <img src="…">',src);srcField.oninput=()=>{src=srcField.value.trim();drawLocal()};
+ const ren=pick(a,'Dateiname des Bildes auf Ihrem Rechner',[['bilder/Logo.JPG','bilder/Logo.JPG'],['bilder/logo.jpg','bilder/logo.jpg']],imgName);ren.onchange=()=>{delete local[imgName];imgName=ren.value;local[imgName]='[Bild]';drawLocal()};
+ const preview=H('div');a.append(H('h3','','Lokale Vorschau (Doppelklick auf index.html)'),preview);
+ b.append(note('Nach dem Login landen Sie in /home/kunde42/. Der Webserver liefert nur aus dem DocumentRoot aus: '+ROOT));
+ const target=pick(b,'Zielordner für den Upload',[['/home/kunde42/','/home/kunde42/  (Startordner nach Login)'],[ROOT,ROOT],[ROOT+'website/',ROOT+'website/']],'/home/kunde42/');
+ const withFolders=check(b,'Unterordner css/ und bilder/ mit hochladen',true);
+ b.append(strip(act('Alles hochladen →',upload,true),act('Server leeren',()=>{server={'/home/kunde42/logs/access.log':'[Log]'};drawServer()})));
+ const serverTree=H('div','x-tree');b.append(serverTree);
+ const url=field(c,'Adresszeile','http://kunde42.example/');const presets=H('div','lab-choices');c.append(presets);
+ for(const p of ['/','/index.html','/kontakt.html','/website/','/'+'bilder/logo.jpg','/'+'bilder/Logo.JPG'])presets.append(act(p,()=>{url.value='http://kunde42.example'+p;go()}));
+ c.append(act('Aufrufen',go,true));const res=H('div');c.append(res);
+ function html(){return '<link rel="stylesheet" href="css/style.css">\n<h1>Buchtipps</h1>\n<img src="'+src+'">\n<a href="kontakt.html">Kontakt</a>'}
+ function drawLocal(){local['index.html']=html();localTree.textContent='Projekt/\n'+Object.keys(local).sort().map(k=>'  '+k).join('\n');
+  const found=Object.keys(local).some(k=>k.toLowerCase()===src.toLowerCase());
+  preview.replaceChildren(result(found?'Bild wird angezeigt':'Bild fehlt',found?'Windows und macOS unterscheiden Groß- und Kleinschreibung bei Dateinamen normalerweise nicht. Lokal fällt der Fehler deshalb oft nicht auf.':'Auch lokal findet der Browser '+src+' nicht.',found))}
+ function upload(){const t=target.value;for(const [k,v] of Object.entries(local)){if(!withFolders.checked&&k.includes('/'))continue;server[t+k]=v}drawServer();res.replaceChildren(result('Hochgeladen',(withFolders.checked?'Alle Dateien':'Nur Dateien ohne Unterordner')+' nach '+t+'. Rufen Sie die Seite jetzt im Browser auf.'))}
+ function drawServer(){const keys=Object.keys(server).sort();serverTree.textContent=keys.map(k=>(k.startsWith(ROOT)?'🌐 ':'   ')+k).join('\n')+'\n\n🌐 = über das Web erreichbar'}
+ function lookup(path){return Object.keys(server).find(k=>k===path)}
+ function go(){let u;try{u=new URL(url.value)}catch{return res.replaceChildren(result('Ungültige URL','',false))}
+  let p=decodeURIComponent(u.pathname);let file=ROOT+p.replace(/^\//,'');if(file.endsWith('/'))file+='index.html';
+  const hit=lookup(file);const s=[['GET '+p,true],['DocumentRoot + Pfad = '+file,true]];
+  if(!hit){const near=Object.keys(server).find(k=>k.toLowerCase()===file.toLowerCase());const where=Object.keys(server).find(k=>k.endsWith('/'+file.split('/').pop())&&!k.startsWith(ROOT));
+   s.push(['Datei existiert nicht',false]);
+   return res.replaceChildren(steps(s),result('404 Not Found',near?'Fast: Auf dem Server liegt '+near+'. Linux unterscheidet Groß- und Kleinschreibung.':where?'Die Datei liegt in '+where+', also außerhalb des DocumentRoot.':'Prüfen Sie Zielordner und Dateinamen.',false))}
+  s.push(['Datei gefunden, 200 OK',true]);
+  if(!file.endsWith('index.html')){return res.replaceChildren(steps(s),result('200 OK',file.endsWith('.html')?'Seite wird angezeigt.':'Datei wird ausgeliefert.',true))}
+  const base=file.slice(0,file.lastIndexOf('/')+1);const sub=[];
+  for(const [t,ref] of [['CSS','css/style.css'],['Bild',src],['Link','kontakt.html']]){const ok=!!lookup(base+ref);sub.push([t+': GET '+(base+ref).replace(ROOT,'/')+' → '+(ok?'200':'404'),ok])}
+  const allOk=sub.every(x=>x[1]);
+  res.replaceChildren(steps(s.concat(sub)),result(allOk?'Seite vollständig':'Seite lädt, aber etwas fehlt',allOk?'HTML, CSS, Bild und Link funktionieren auf dem Server.':'Jede eingebundene Datei ist ein eigener Request. Ein 404 beim Bild zeigt sich nur als kaputtes Bildsymbol.',allOk));revealResult(res)}
+ drawLocal();drawServer();res.append(note('Laden Sie hoch und rufen Sie die Startseite auf.'));
+}
+
+/* ---------------- 3 Git: Wo liegt meine Änderung? ---------------- */
+function labGitWhere(root){
+ const EDITS=['<h1>Buchtipps</h1>','<h1>Buchtipps für Dezember</h1>','<h1>Buchtipps für Dezember</h1>\n<p>Neu: Krimis</p>','<h1>Buchtipps für Dezember</h1>\n<p>Neu: Krimis</p>\n<p>FEHLER: Preis 0 €</p>'];
+ let n=0,work,staged,commits,branches,head,remote,msgs;
+ function reset(){commits=[{id:'a1f3c09',text:EDITS[0],msg:'Erste Version',parent:null}];branches={main:'a1f3c09'};head='main';remote={main:'a1f3c09'};work=EDITS[0];staged=null;n=0;msgs=[]}
+ reset();
+ const c=(id)=>commits.find(x=>x.id===id);
+ const tip=()=>c(branches[head]);
+ const newId=()=>Math.random().toString(16).slice(2,9);
+ const controls=pane('Befehle'),view=pane('Wo liegt was?'),g=grid(controls,view);root.append(g);
+ const zones=H('div','x-zones');view.append(zones);const live=H('div');const log=H('div');view.append(live,H('h3','','Terminal'),log);
+ controls.append(H('h3','','Datei index.html'),strip(act('Datei bearbeiten',edit),act('Fehler einbauen',bug)));
+ controls.append(H('h3','','Speichern & teilen'),strip(act('git add',add),act('git commit',commit),act('git push',push)));
+ controls.append(H('h3','','Rückgängig machen'),strip(act('git restore index.html',restore),act('git revert HEAD',revert)));
+ controls.append(H('h3','','Branches'),strip(act('git switch -c design',branch),act('git switch main',()=>sw('main')),act('git switch design',()=>sw('design')),act('git merge design',merge)));
+ controls.append(H('h3','','Szenario'),strip(act('Laptop geht verloren',lost),act('Neu starten',()=>{reset();draw('Neu gestartet.')})));
+ controls.append(note('Modell: eine Datei, ein Remote (GitHub). GitHub Pages zeigt den Stand von main auf GitHub.'));
+ function say(cmd,text,ok){msgs.unshift([cmd,text,ok]);msgs=msgs.slice(0,6)}
+ function edit(){const cur=EDITS.indexOf(work);work=(cur>=0&&cur<2)?EDITS[cur+1]:work.replace(/\n<p>FEHLER.*<\/p>/,'')+'\n<p>Änderung '+(++n)+'</p>';draw('Datei im Editor geändert und gespeichert (Strg+S).',null,'work')}
+ function bug(){work=EDITS[3];draw('Fehler in die Datei geschrieben.',null,'work')}
+ function add(){if(work===(staged??tip().text)){say('git add index.html','Keine Änderung zum Vormerken.',false);return draw()}staged=work;say('git add index.html','Änderung für den nächsten Commit vorgemerkt.',true);draw(null,null,'stage')}
+ function commit(){if(staged===null){say('git commit -m "…"','nothing to commit. Erst git add.',false);return draw()}const id=newId();commits.push({id,text:staged,msg:staged.includes('FEHLER')?'Preise ergänzt':'Text aktualisiert',parent:branches[head]});branches[head]=id;staged=null;say('git commit -m "…"','Neuer Commit '+id+' auf '+head+'.',true);draw(null,null,'repo')}
+ function ancestors(id){const s=new Set();let x=c(id);while(x){s.add(x.id);x=c(x.parent)}return s}
+ function push(){if(remote[head]===branches[head]){say('git push','Everything up-to-date.',false);return draw()}if(remote[head]&&!ancestors(branches[head]).has(remote[head])){say('git push','rejected: GitHub hat Commits, die Sie nicht haben.',false);return draw()}remote[head]=branches[head];say('git push','Commits von '+head+' nach GitHub übertragen.',true);draw(null,null,'remote')}
+ function restore(){if(work===(staged??tip().text)){say('git restore index.html','Nichts zu verwerfen.',false);return draw()}work=staged??tip().text;say('git restore index.html','Ungespeicherte Änderung verworfen. Sie ist weg, Git hatte sie nie.',true);draw(null,null,'work')}
+ function revert(){const t=tip();if(!t.parent){say('git revert HEAD','Der erste Commit lässt sich hier nicht zurücknehmen.',false);return draw()}if(work!==t.text||staged!==null){say('git revert HEAD','Bitte erst offene Änderungen committen oder verwerfen.',false);return draw()}const id=newId();const back=c(t.parent).text;commits.push({id,text:back,msg:'Revert "'+t.msg+'"',parent:t.id});branches[head]=id;work=back;say('git revert HEAD','Neuer Commit '+id+' macht '+t.id+' rückgängig. Die Geschichte bleibt erhalten. Danach: git push.',true);draw(null,null,'repo')}
+ function branch(){if(branches.design){say('git switch -c design','Branch design existiert schon.',false);return draw()}branches.design=branches[head];head='design';say('git switch -c design','Neuer Branch design, zeigt auf '+branches.design+'.',true);draw()}
+ function sw(b){if(!branches[b]){say('git switch '+b,'Branch '+b+' gibt es nicht.',false);return draw()}if(work!==tip().text||staged!==null){say('git switch '+b,'error: Ihre lokalen Änderungen würden überschrieben. Erst committen oder verwerfen.',false);return draw()}head=b;work=tip().text;say('git switch '+b,'Jetzt auf '+b+'. Die Datei zeigt den Stand dieses Branches.',true);draw(null,null,'work')}
+ function merge(){if(head!=='main'||!branches.design){say('git merge design','Wechseln Sie zuerst auf main, und design muss existieren.',false);return draw()}if(ancestors(branches.main).has(branches.design)){say('git merge design','Already up to date.',false);return draw()}if(ancestors(branches.design).has(branches.main)){branches.main=branches.design;work=tip().text;say('git merge design','Fast-forward: main zeigt jetzt auf '+branches.main+'. Danach: git push.',true)}else{const id=newId();commits.push({id,text:c(branches.design).text,msg:'Merge design',parent:branches.main});branches.main=id;work=tip().text;say('git merge design','Merge-Commit '+id+' (vereinfacht: Version von design übernommen).',true)}draw(null,null,'repo')}
+ function lost(){const safe=remote.main;const localOnly=commits.filter(x=>!ancestors(remote.main).has(x.id)&&!(remote.design&&ancestors(remote.design).has(x.id))).length;const lostWork=work!==tip().text||staged!==null;
+  zones.replaceChildren(result('Laptop weg: Was bleibt?','Auf GitHub sicher: Stand '+safe+'. Verloren: '+localOnly+' nicht gepushte(r) Commit(s)'+(lostWork?' und Ihre nicht committeten Änderungen':'')+'.',localOnly===0&&!lostWork));
+  live.replaceChildren(note('git clone auf einem neuen Rechner holt genau den Stand von GitHub. Klicken Sie „Neu starten“, um weiterzuüben.'))}
+ function draw(info,_,hot){const status=[];if(work!==(staged??tip().text))status.push('geändert, nicht vorgemerkt');if(staged!==null)status.push('vorgemerkt, nicht committed');const ahead=commits.filter(x=>ancestors(branches[head]).has(x.id)&&!(remote[head]&&ancestors(remote[head]).has(x.id))).length;
+  const z=(key,title,content,sub)=>{const d=H('div','x-zone'+(hot===key?' hot':''));d.append(H('h4','',title),code(content),H('small','',sub));return d};
+  zones.replaceChildren(
+   z('work','1 · Arbeitsordner',work,status.length?status.join(', '):'sauber · git status: nothing to commit'),
+   z('stage','2 · Staging',staged??'(leer)','git add legt hier ab'),
+   z('repo','3 · Lokales Repository',Object.entries(branches).map(([b,id])=>(b===head?'* ':'  ')+b+' → '+id).join('\n')+'\n\n'+commits.filter(x=>ancestors(branches[head]).has(x.id)).slice().reverse().map(x=>x.id+' '+x.msg).join('\n'),ahead?ahead+' Commit(s) noch nicht auf GitHub':'mit GitHub abgeglichen'),
+   z('remote','4 · GitHub',Object.entries(remote).map(([b,id])=>b+' → '+id).join('\n'),'nur das hier sehen andere'));
+  const pageText=c(remote.main).text;live.replaceChildren(H('h3','','Live-Seite (GitHub Pages, main)'),code(pageText,true),pageText.includes('FEHLER')?result('Fehler ist online','Nehmen Sie ihn mit git revert HEAD zurück und pushen Sie.',false):H('span'));
+  log.replaceChildren(...msgs.map(([cmd,t,ok])=>result('$ '+cmd,t,ok)));if(info)log.prepend(note(info))}
+ draw();
+}
+
+/* ---------------- 4 Human JSON Reader ---------------- */
+function labJsonReader(root){
+ const D={band:{name:"fetch'n'catch",genre:'Hip-Hop',heimat:'Stuttgart',mitglieder:[{name:'Rhyme Request',rolle:'Rap und Texte'},{name:'Low Latency',rolle:'E-Bass'},{name:'PULS',rolle:'KI'}]},
+  stadtpuls:{stadt:'Stuttgart',messwerte:{abwasser:{wert:2562,einheit:'l/s'},radverkehr:{wert:188,einheit:'Räder pro 15 min'}},musik:{bpm:124,tonart:'D-Dorisch',titelvorschlag:'Rush Hour Rhapsody'}},
+  konzerte:{anzahl:3,konzerte:[{id:1,datum:'2027-01-22',ort:{stadt:'Stuttgart',club:'Pumpwerk Nord'},tickets:{preis:18,ausverkauft:false}},{id:3,datum:'2027-02-19',ort:{stadt:'Stuttgart',club:'Unterführung Süd'},tickets:{preis:15,ausverkauft:false}},{id:2,datum:'2027-02-05',ort:{stadt:'Karlsruhe',club:'Parkhaus Deck 5'},tickets:{preis:22,ausverkauft:true}}]}};
+ const LOOP="let anzahl = 0;\nfor (const k of daten.konzerte) {\n  if ( ___ ) {\n    anzahl = anzahl + 1;\n  }\n}\nanzahl;";
+ const S=[['1 · Einfache Felder',[['band','Wie heißt die Band?','daten.name'],['band','Aus welcher Stadt kommt sie?','daten.heimat'],['konzerte','Wie viele Konzerte gibt es?','daten.anzahl']]],
+  ['2 · Verschachtelt',[['stadtpuls','Welches Tempo (BPM) hat der Beat?','daten.musik.bpm'],['stadtpuls','Wie viel Abwasser fließt gerade?','daten.messwerte.abwasser.wert'],['stadtpuls','In welcher Einheit wird der Radverkehr gemessen?','daten.messwerte.radverkehr.einheit']]],
+  ['3 · Listen mit Index',[['band','Wie heißt das zweite Bandmitglied?','daten.mitglieder[1].name'],['konzerte','In welchem Club ist das erste Konzert?','daten.konzerte[0].ort.club'],['konzerte','Ist das letzte Konzert ausverkauft?','daten.konzerte[2].tickets.ausverkauft']]],
+  ['4 · Schleife',[['konzerte','Ergänzen Sie die Bedingung: Zählen Sie alle Konzerte unter 20 €.',null,'k.tickets.preis < 20',2],['konzerte','Ergänzen Sie die Bedingung: Zählen Sie alle Konzerte in Stuttgart.',null,'k.ort.stadt === "Stuttgart"',2]]]];
+ let s=0,i=0;
+ const nav=H('div','lab-choices');root.append(nav);
+ const left=pane('Antwort der API'),right=pane('Ihre Aufgabe'),g=grid(left,right);root.append(g);
+ const req=H('div'),json=H('div','x-json'),pathInfo=note('Klicken Sie auf einen Wert, um seinen Pfad zu sehen.');left.append(req,json,pathInfo);
+ const prog=H('div','lab-kicker'),q=H('p','lab-intro'),inputBox=H('div'),res=H('div');right.append(prog,q,inputBox,strip(act('Prüfen',check_,true),act('Lösung zeigen',solve),act('Nächste Aufgabe →',next)),res);
+ const esc=t=>String(t).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
+ function show(v,p,d){const e='  '.repeat(d),e2='  '.repeat(d+1);if(Array.isArray(v))return '[\n'+v.map((x,k)=>e2+show(x,p+'['+k+']',d+1)).join(',\n')+'\n'+e+']';if(v&&typeof v==='object')return '{\n'+Object.keys(v).map(k=>e2+'<span class="k">"'+esc(k)+'"</span>: '+show(v[k],p+'.'+k,d+1)).join(',\n')+'\n'+e+'}';const cl=typeof v==='string'?'s':typeof v==='number'?'n':'b';return '<span class="w '+cl+'" data-p="'+esc(p)+'">'+esc(typeof v==='string'?'"'+v+'"':String(v))+'</span>'}
+ function follow(obj,path){const p=path.trim().replace(/;$/,'');if(!p.startsWith('daten'))throw new Error('Der Pfad beginnt mit daten');const parts=p.slice(5).match(/\.[A-Za-z_$][\w$]*|\[\d+\]/g)||[];if(parts.join('')!==p.slice(5))throw new Error('Unerwartete Zeichen im Pfad');let v=obj;for(const t of parts){if(v==null)return{v:undefined,stop:t};if(Array.isArray(v)&&!t.startsWith('['))return{v:undefined,list:t};v=t.startsWith('[')?v[Number(t.slice(1,-1))]:v[t.slice(1)]}return{v}}
+ let inp;
+ function draw(){nav.replaceChildren();S.forEach(([name],k)=>{const b=H('button','lab-tab',name);b.type='button';b.setAttribute('aria-pressed',String(k===s));b.onclick=()=>{s=k;i=0;draw()};nav.append(b)});
+  const t=S[s][1][i];req.replaceChildren(code('GET /api/v1/'+t[0],true));json.innerHTML=show(D[t[0]],'daten',0);
+  json.querySelectorAll('.w').forEach(w=>w.onclick=()=>{pathInfo.textContent='Pfad: '+w.dataset.p});
+  prog.textContent=S[s][0]+' · Aufgabe '+(i+1)+' von '+S[s][1].length;q.textContent=t[1];
+  if(t[2]){inp=H('input','lab-input');inp.placeholder='daten. …';inp.spellcheck=false;inp.onkeydown=e=>{if(e.key==='Enter')check_()};inputBox.replaceChildren(inp)}else{inp=H('textarea','lab-editor');inp.rows=8;inp.spellcheck=false;inp.value=LOOP;inputBox.replaceChildren(inp,note('Ersetzen Sie ___ durch Ihre Bedingung. k ist jeweils ein Konzert.'))}
+  res.replaceChildren()}
+ function msg(t,ok){res.replaceChildren(result(ok?'Richtig':'Noch nicht',t,ok))}
+ function check_(){const t=S[s][1][i];const val=inp.value;
+  if(!t[2]){if(val.includes('___'))return msg('Ersetzen Sie zuerst ___.',false);try{const r=new Function('daten','"use strict";\n'+val.replace(/anzahl;\s*$/,'return anzahl;'))(D[t[0]]);return r===t[4]?msg('Die Schleife zählt '+r+'. Mögliche Lösung: '+t[3],true):msg('Ihr Code zählt '+r+', erwartet sind '+t[4]+'. Wo steht der Wert innerhalb von k?',false)}catch(e){return msg('Fehler: '+e.message,false)}}
+  try{const soll=follow(D[t[0]],t[2]).v,ist=follow(D[t[0]],val);
+   if(ist.list)return msg('Hier steht eine Liste. Wählen Sie zuerst ein Element mit [0], [1] … und dann '+ist.list+'.',false);
+   if(ist.stop)return msg('undefined: Vor '+ist.stop+' gibt es nichts mehr. Fehlt eine Ebene?',false);
+   if(ist.v!==null&&typeof ist.v==='object')return msg('Sie landen bei einem Objekt oder einer Liste, nicht bei einem einzelnen Wert. Gehen Sie eine Ebene tiefer.',false);
+   if(ist.v===undefined)return msg('undefined: Diesen Schlüssel gibt es an dieser Stelle nicht. Achten Sie auf Schreibweise und Ebene.',false);
+   return ist.v===soll?msg(val.trim()+' → '+JSON.stringify(ist.v),true):msg('Ihr Pfad liefert '+JSON.stringify(ist.v)+'. Gefragt ist etwas anderes.',false)}catch(e){msg(e.message,false)}}
+ function solve(){const t=S[s][1][i];msg('Lösung: '+(t[2]||t[3]),true)}
+ function next(){i++;if(i>=S[s][1].length){i=0;s=Math.min(s+1,S.length-1)}draw()}
+ draw();
+}
+
+/* ---------------- 5 Fake Site ---------------- */
+function labFakeSite(root){
+ const REAL='login.fetchncatch.example';
+ const g=grid();root.append(g);
+ for(const [domain,real] of [[REAL,true],['login-fetchncatch.example',false]]){
+  const p=pane(real?'Seite A':'Seite B');const site=H('div','x-site');const bar=H('div','x-bar','🔒 https://'+domain+'/');const body=H('div','x-body');
+  body.append(H('strong','','fetch\'n\'catch Fanclub · Login'));const mail=H('input');mail.value='fan@example.org';const pw=H('input');pw.type='password';pw.placeholder='Fantasie-Passwort';
+  body.append(mail,pw);const log=H('div');
+  body.append(strip(act('Mit Passwort anmelden',()=>{if(!pw.value)return log.replaceChildren(note('Bitte ein Fantasie-Passwort eingeben.'));const s=[['POST https://'+domain+'/login',true]];if(real)s.push(['Server vergleicht den Hash des Passworts: angemeldet',true]);else s.push(['Server der Angreifer speichert: '+mail.value+' / '+pw.value,false],['Weiterleitung zur echten Seite, Sie merken nichts',false]);log.replaceChildren(steps(s))},true),act('Mit Passkey anmelden',()=>{const s=[['Seite fragt den Browser nach einem Passkey für '+domain,true]];if(domain===REAL)s.push(['Passkey gefunden, Gerät signiert nach Fingerabdruck',true],['Server prüft die Signatur: angemeldet',true]);else s.push(['Kein Passkey für '+domain+' vorhanden',false],['Der Passkey für '+REAL+' bleibt gesperrt. Die Angreifer bekommen nichts.',true]);log.replaceChildren(steps(s))})),log);
+  site.append(bar,body);p.append(site);g.append(p)}
+ const h=pane('Ist mein Passwort schon geleakt? (k-Anonymität)');root.append(h);
+ const f=field(h,'Fantasie-Passwort','sommer2026');const out=H('div');h.append(act('SHA-1 berechnen (lokal)',async()=>{if(!f.value)return;const buf=await crypto.subtle.digest('SHA-1',new TextEncoder().encode(f.value));const hex=[...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join('').toUpperCase();const d=H('div','x-tree x-hash');const m=H('mark','',hex.slice(0,5));d.append(m,document.createTextNode(hex.slice(5)));out.replaceChildren(d,note('An die API ginge nur: GET https://api.pwnedpasswords.com/range/'+hex.slice(0,5)+'. Die Antwort ist eine Liste vieler Hashes mit diesem Anfang. Den Vergleich macht Ihr Rechner. In diesem Lab wird nichts gesendet.'))},true),out);
+}
+
+LABS.push(
+ {id:'router',group:'Client & Server',title:'Mein WLAN-Router',summary:'DHCP, DNS, NAT und Portweiterleitung einstellen und Störungen beheben.',intro:'Ein neuer Router, ein Laptop und ein Raspberry Pi mit eigener Webseite. Warum hat der Laptop innen eine andere IP-Adresse als außen? Und warum kommt ein fremder Rechner nicht einfach auf den Pi?',stories:['US4.1','US4.5','US3.1'],concepts:['http','url','hosting','security'],sources:['rfc1918','dhcp','dns'],questions:['Welche Aufgabe haben DHCP, DNS und NAT in diesem Netz? Erklären Sie je in einem Satz.','Warum klappt ping 9.9.9.9, aber www.fetchncatch.example nicht?','Warum ist es für die Sicherheit sinnvoll, dass Anfragen von außen ohne Weiterleitung verworfen werden?'],hint:'Innen: private Adressen (192.168.x.x), vom DHCP verteilt. Außen: eine öffentliche Adresse für alle Geräte. Der Router merkt sich, welches Gerät eine Verbindung begonnen hat.',render:labRouter},
+ {id:'upload',group:'Client & Server',title:'Upload: Warum 404?',summary:'Dateien per SFTP hochladen, DocumentRoot finden, Groß- und Kleinschreibung reparieren.',intro:'Lokal funktioniert die Seite. Nach dem Upload zeigt der Browser 404 oder ein kaputtes Bild. Laden Sie hoch, rufen Sie die Seite auf und finden Sie heraus, wo die Dateien liegen müssen.',stories:['US4.1','US3.1','US2.2'],concepts:['hosting','webserver','root','file','url'],sources:['server','dir','url'],questions:['Warum liefert der Webserver /home/kunde42/index.html nicht aus?','Warum funktioniert das Bild lokal, aber nicht auf dem Server?','Wie viele HTTP-Requests löst der Aufruf der Startseite in diesem Beispiel aus?'],hint:'URL-Pfad + DocumentRoot = Dateipfad. Linux-Server unterscheiden Logo.JPG und logo.jpg. Jede eingebundene Datei ist ein eigener Request.',render:labUpload},
+ {id:'git-where',group:'Produktentscheidungen',title:'Git: Wo liegt meine Änderung?',summary:'add, commit, push, restore, revert und Branches in vier Bereichen verfolgen.',intro:'Eine Änderung kann an vier Orten liegen: in der Datei, im Staging, im lokalen Repository und auf GitHub. Nur der letzte Ort ist für andere sichtbar und übersteht einen verlorenen Laptop.',stories:['US2.6','US4.1'],concepts:['git','hosting'],sources:['gitbasics','gitrevert','gitbranch'],questions:['Ihre Kollegin sieht Ihre Änderung nicht. Welche zwei Ursachen sind möglich?','Was ist der Unterschied zwischen git restore und git revert?','Wozu dient ein Branch, wenn die Live-Seite von main kommt?'],hint:'restore verwirft Änderungen, die noch nicht committed sind. revert erzeugt einen neuen Commit, der einen alten rückgängig macht. Gepusht ist erst, was auf GitHub angekommen ist.',render:labGitWhere},
+ {id:'json-reader',group:'APIs',title:'Human JSON Reader',summary:'Pfade in JSON-Antworten lesen: Felder, Ebenen, Listen, Schleifen.',intro:'Die Band fetch\'n\'catch liefert ihre Daten über eine API. Lesen Sie die Antworten ohne KI und schreiben Sie den Pfad zum gesuchten Wert. Erst einfache Felder, dann verschachtelte Objekte, Listen und eine Schleife.',stories:['US3.3','US3.4','US2.1'],concepts:['json','api','fetch','js'],sources:['json','fetch'],questions:['Woran erkennen Sie im JSON eine Liste? Was brauchen Sie, um einen Wert daraus zu lesen?','Warum liefert daten.konzerte.ort undefined?','Wann brauchen Sie eine Schleife statt eines Index?'],hint:'{ } ist ein Objekt: Zugriff mit .name. [ ] ist eine Liste: Zugriff mit [0]. Zählung beginnt bei 0.',render:labJsonReader},
+ {id:'fake-site',group:'Tracking & Verantwortung',title:'Fake Site Test',summary:'Phishing-Login, Passkey und k-Anonymität beim Passwort-Check ausprobieren.',intro:'Zwei Login-Seiten sehen gleich aus. Eine gehört der Band, die andere Angreifern. Melden Sie sich auf beiden an, einmal mit Passwort und einmal mit Passkey. Verwenden Sie nur ein Fantasie-Passwort.',stories:['US4.5','US4.3'],concepts:['security','browser','url'],sources:['passkeys','pwned'],questions:['Woran erkennen Sie die gefälschte Seite?','Warum schützt ein Passkey vor dieser Fälschung, ein Passwort aber nicht?','Was erfährt der Passwort-Check-Dienst bei der Range-Abfrage über Ihr Passwort?'],hint:'Ein Passkey ist an die Domain gebunden, für die er erstellt wurde. Ein Passwort tippt man überall ein, wo man es für richtig hält.',render:labFakeSite});
+
+Object.assign(LAB_TASKS,{
+ router:['Im Heimnetz verteilt der Router private Adressen (DHCP), beantwortet Namensfragen (DNS) und übersetzt beim Weg ins Internet die Absenderadresse (NAT). Von außen ist nur die öffentliche Adresse des Routers sichtbar.','Tragen Sie die Zugangskennung ein, verbinden Sie den Laptop und öffnen Sie die Seite. Rufen Sie dann den Pi von außen auf. Bearbeiten Sie anschließend die vier Störfälle: erst testen, dann Ursache benennen, dann beheben.'],
+ upload:['Der Webserver liefert nur Dateien aus seinem DocumentRoot aus. Der URL-Pfad wird an diesen Ordner angehängt. Auf Linux-Servern sind Logo.JPG und logo.jpg zwei verschiedene Dateien.','Laden Sie in den Startordner hoch und rufen Sie / auf. Finden Sie den richtigen Zielordner. Reparieren Sie dann das Bild, entweder über den Dateinamen oder über das src-Attribut, und laden Sie erneut hoch.'],
+ 'git-where':['git add merkt eine Änderung vor, git commit speichert sie lokal mit Nachricht, git push überträgt Commits zu GitHub. Erst dann sehen andere die Änderung, und erst dann ist sie gegen Verlust gesichert.','Ändern Sie die Datei und bringen Sie die Änderung auf die Live-Seite. Bauen Sie einen Fehler ein, veröffentlichen Sie ihn und nehmen Sie ihn mit revert zurück. Probieren Sie ein Design im Branch, ohne die Live-Seite zu ändern. Testen Sie zum Schluss „Laptop geht verloren“.'],
+ 'json-reader':['Eine API antwortet mit JSON: Objekte in { }, Listen in [ ]. Jeder Punkt im Pfad geht eine Ebene tiefer, ein Index wählt ein Element aus einer Liste.','Bearbeiten Sie die Stufen nacheinander ohne KI. Klicken Sie im JSON auf einen Wert, wenn Sie Ihren Pfad prüfen wollen. In Stufe 4 ergänzen Sie die Bedingung einer Schleife.'],
+ 'fake-site':['Phishing-Seiten imitieren echte Seiten unter einer ähnlichen Domain. Ein Passwort gibt man ein, wo man es für richtig hält; ein Passkey wird vom Browser nur der Domain gegeben, für die er registriert ist.','Melden Sie sich auf beiden Seiten mit einem Fantasie-Passwort an und vergleichen Sie, was passiert. Wiederholen Sie es mit Passkey. Berechnen Sie zum Schluss den Hash eines Fantasie-Passworts und sehen Sie, was an den Prüfdienst ginge.']
+});
+})();
+
 function renderFiltered(){if(view==='kanban')renderBoard();else renderIssues();}
 for(const id of ['search','state','milestone','label'])$(id).addEventListener(id==='search'?'input':'change',renderFiltered);$('clear').onclick=()=>{$('search').value='';$('state').value='all';$('milestone').value='all';$('label').value='all';renderFiltered();};$('refresh').onclick=()=>['kanban','maps'].includes(view)?location.reload():load(true);if(['kanban','maps'].includes(view))$('refresh').textContent='↻ Neu laden';if(view==='maps')loadMaps();else if(view!=='home')load();
 
