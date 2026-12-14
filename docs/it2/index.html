@@ -393,7 +393,7 @@ const PRINCIPLES=[
 ];
 function renderPatterns(root){const p=PRINCIPLES.find(x=>x.id===currentPrinciple)||PRINCIPLES[0];hero(root,'Wiederkehrende Prinzipien','Bekanntes neu entdecken','Die gleichen Grundideen begegnen uns in unterschiedlichen technischen und nichttechnischen Kontexten. Vergleichen Sie die Anwendungen, prüfen Sie Grenzen des Modells und testen Sie die Folgen eigener Änderungen.',[]);const nav=ui('div','lab-choices');for(const x of PRINCIPLES){const b=ui('button','lab-tab',x.title);b.type='button';b.setAttribute('aria-pressed',String(x.id===p.id));b.onclick=()=>switchMap('patterns','',x.id);nav.append(b)}root.append(nav,ui('h2','',p.title),ui('p','lab-intro',p.intro));const cases=ui('div','lab-grid three');for(const example of p.examples){const a=pane('Anwendung',true);a.append(ui('p','',example));cases.append(a)}root.append(cases,note('Grenzen: '+p.limit));sourceLinks(root,p.sources);const sep=ui('div','lab-reflect');sep.append(ui('h3','','Jetzt selbst ausprobieren'));root.append(sep);renderLab(root,p.lab,true)}
 function renderMaps(){document.body.classList.add('maps-view');stopView();stopView=()=>{};const root=$('results');root.replaceChildren();const content=ui('div','maps-content'),tabs=ui('div','map-tabs');for(const [id,title] of modes){const b=ui('button','btn map-button',title);b.type='button';b.setAttribute('aria-pressed',String(mapMode===id));b.onclick=()=>switchMap(id);tabs.append(b)}const inner=ui('div','map-inner');content.append(tabs,inner);root.append(content);$('count').textContent=data.length+' Stories · Zusammenhänge';if(mapMode==='topics')renderTopics(inner);else if(mapMode==='stories')renderConnections(inner);else if(mapMode==='patterns')renderPatterns(inner);else if(mapMode==='process')renderProcess(inner);else renderPlay(inner)}
-async function loadMaps(){let snap=null;try{snap=JSON.parse($('deployment-snapshot').textContent)}catch{}if(snap&&Array.isArray(snap.issues)&&snap.issues.length){data=snap.issues.map(i=>({...i,number:Number(i.number),project_status:snap.kanban_status?.[String(i.number)]||null}));loadedAt=snap.time;source='GitHub / Project 5 (Export)';$('stamp').textContent=source+' · Stand '+new Intl.DateTimeFormat('de-DE',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Berlin'}).format(new Date(loadedAt));renderMaps();return}let err='';try{const cached=readCache();if(cached?.data?.length){data=cached.data;loadedAt=cached.time;source='GitHub (Zwischenspeicher)'}else{let timeout;try{const fresh=await Promise.race([fetchAll('issues'),new Promise((_,reject)=>{timeout=setTimeout(()=>reject(new Error('GitHub antwortet zu langsam.')),5000)})]);data=fresh.filter(i=>!i.pull_request).map(i=>({...i,number:Number(i.number)}));loadedAt=Date.now();source='GitHub (Live-Issues)';writeCache()}finally{clearTimeout(timeout)}}$('stamp').textContent=source+' · Story-Daten ohne aktuellen Project-Status';}catch(e){err=e.message;data=[];$('stamp').textContent='Kein Story-Export verfügbar';}renderMaps();if(err){$('message').hidden=false;setMessage('Story-Daten fehlen. '+err+' Labs funktionieren weiterhin; für die Verweise bitte mit deploy_moodle.py --apply veröffentlichen.')}}
+async function loadMaps(){let snap=null;try{snap=JSON.parse($('deployment-snapshot').textContent)}catch{}if(snap&&Array.isArray(snap.issues)&&snap.issues.length){data=snap.issues.map(i=>({...i,number:Number(i.number),project_status:snap.kanban_status?.[String(i.number)]||null}));loadedAt=snap.time;source='GitHub / Project 5 (Export)';$('stamp').textContent=source+' · Stand '+new Intl.DateTimeFormat('de-DE',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Berlin'}).format(new Date(loadedAt));renderMaps();return}let err='';try{const cached=readCache();if(cached?.data?.length){data=cached.data;loadedAt=cached.time;source='GitHub (Zwischenspeicher)'}else{let timeout;try{const fresh=await Promise.race([fetchAll('issues'),new Promise((_,reject)=>{timeout=setTimeout(()=>reject(new Error('GitHub antwortet zu langsam.')),5000)})]);data=fresh.filter(i=>!i.pull_request&&!(i.labels||[]).some(l=>(l.name||l)==='feedback')).map(i=>({...i,number:Number(i.number)}));loadedAt=Date.now();source='GitHub (Live-Issues)';writeCache()}finally{clearTimeout(timeout)}}$('stamp').textContent=source+' · Story-Daten ohne aktuellen Project-Status';}catch(e){err=e.message;data=[];$('stamp').textContent='Kein Story-Export verfügbar';}renderMaps();if(err){$('message').hidden=false;setMessage('Story-Daten fehlen. '+err+' Labs funktionieren weiterhin; für die Verweise bitte mit deploy_moodle.py --apply veröffentlichen.')}}
 /* 1 · URL to filesystem. Only the fictional server below is resolved. */
 const WEB_FILES={
  '/index.html':{type:'text/html',body:'<h1>Stadtmagazin</h1>\n<p>Entdecken Sie unsere Stadt.</p>',title:'Stadtmagazin',text:'Entdecken Sie unsere Stadt.'},
@@ -1268,4 +1268,103 @@ function learningEvent(category,action,name){if(typeof window.it2LearningEvent==
  new MutationObserver(()=>{if(enabled)page()}).observe($('results'),{childList:true});const saved=get();status.textContent='Lernanalyse deaktiviert.';if(saved?.allow&&/^[a-f0-9]{32}$/.test(saved.id))start(false);else if(!saved){$('tabs').after(settings);settings.open=true}
 })();
 
-</script></body></html>
+</script><!-- Feedback-Widget: Button am rechten Rand, Formular im Chat-Stil. Sendet an FEEDBACK_URL (PHP auf dem Übungsserver), sonst Weg über GitHub. -->
+<style>
+#fb-btn{position:fixed;right:20px;bottom:20px;z-index:9000;display:flex;align-items:center;gap:8px;border:0;border-radius:24px;padding:11px 16px 11px 14px;background:#1f2328;color:#fff;font:600 14px/1 system-ui,-apple-system,sans-serif;box-shadow:0 6px 18px #1f232840;cursor:pointer}
+#fb-btn:hover{background:#0969da}#fb-btn svg{width:18px;height:18px}
+#fb-panel{position:fixed;right:20px;bottom:76px;z-index:9001;width:min(380px,calc(100vw - 32px));max-height:min(640px,calc(100vh - 110px));display:flex;flex-direction:column;background:#fff;border:1px solid var(--border,#d0d7de);border-radius:16px;box-shadow:0 16px 40px #1f232833;font:14px/1.45 system-ui,-apple-system,sans-serif;color:var(--fg,#1f2328);overflow:hidden}
+#fb-panel[hidden]{display:none}
+.fb-head{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;background:#1f2328;color:#fff}
+.fb-head strong{font-size:15px}.fb-head small{display:block;opacity:.75;font-weight:400}
+.fb-x{border:0;background:transparent;color:#fff;font-size:22px;line-height:1;cursor:pointer;padding:2px 6px;border-radius:6px}.fb-x:hover{background:#ffffff26}
+.fb-body{padding:14px 16px;overflow:auto;display:grid;gap:10px;background:var(--sub,#f6f8fa)}
+.fb-bubble{background:#fff;border:1px solid var(--border,#d0d7de);border-radius:14px 14px 14px 4px;padding:10px 12px;max-width:92%}
+.fb-bubble.me{justify-self:end;background:#ddf4ff;border-color:#b6e3ff;border-radius:14px 14px 4px 14px}
+.fb-ctx{font-size:12.5px;color:var(--muted,#656d76)}.fb-ctx b{color:var(--fg,#1f2328);font-weight:600}
+.fb-ctx button{border:0;background:none;color:var(--link,#0969da);cursor:pointer;padding:0;font:inherit;text-decoration:underline}
+.fb-body label{display:grid;gap:4px;font-weight:600;font-size:13px}
+.fb-body input,.fb-body textarea{font:14px system-ui,-apple-system,sans-serif;padding:8px 10px;border:1px solid var(--border,#d0d7de);border-radius:8px;background:#fff;resize:vertical}
+.fb-body input:focus,.fb-body textarea:focus{outline:2px solid var(--link,#0969da);outline-offset:-1px}
+.fb-hp{position:absolute;left:-9999px}
+.fb-foot{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:12px 16px;border-top:1px solid var(--border,#d0d7de);background:#fff}
+.fb-foot small{color:var(--muted,#656d76);font-size:11.5px}
+.fb-send{border:0;border-radius:8px;padding:9px 16px;background:var(--green,#1a7f37);color:#fff;font-weight:600;cursor:pointer}.fb-send:disabled{opacity:.5;cursor:default}
+.fb-err{color:var(--red,#cf222e);font-size:13px}
+@media print{#fb-btn,#fb-panel{display:none}}
+</style>
+<button id="fb-btn" type="button" aria-controls="fb-panel" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>Feedback</button>
+<section id="fb-panel" role="dialog" aria-label="Feedback geben" hidden>
+  <div class="fb-head"><div><strong>Feedback zum Webspecial</strong><small>Prof. Dr. Wolfgang Gruel</small></div><button class="fb-x" type="button" aria-label="Schließen">×</button></div>
+  <form class="fb-body" novalidate>
+    <div class="fb-bubble">Was ist unklar, fehlt oder funktioniert nicht? Ich lese jedes Feedback und nehme es in die Überarbeitung auf.</div>
+    <div class="fb-ctx">Bezieht sich auf: <b id="fb-ctx-text">–</b> <button type="button" id="fb-ctx-edit">ändern</button></div>
+    <label id="fb-ctx-label" hidden>Seite oder Element<input id="fb-ctx-input" maxlength="200"></label>
+    <label>Ihre E-Mail-Adresse<input id="fb-mail" type="email" autocomplete="email" required maxlength="200" placeholder="name@hdm-stuttgart.de"></label>
+    <label>Was könnte verbessert werden?<textarea id="fb-what" rows="3" required maxlength="2000"></textarea></label>
+    <label>Wie sollte es aussehen?<textarea id="fb-how" rows="3" maxlength="2000" placeholder="z. B. ein Beispiel mehr, ein anderer Ablauf, eine Erklärung an dieser Stelle"></textarea></label>
+    <input class="fb-hp" id="fb-website" tabindex="-1" autocomplete="off" aria-hidden="true">
+    <div id="fb-out" aria-live="polite"></div>
+  </form>
+  <div class="fb-foot"><small>Die E-Mail-Adresse sehe nur ich.</small><button class="fb-send" type="button" id="fb-send">Senden</button></div>
+</section>
+<script>
+(function(){
+'use strict';
+/* Adresse des Feedback-Skripts auf dem Übungsserver. Leer lassen = Weg über GitHub (Anmeldung bei GitHub nötig). */
+const FEEDBACK_URL='';
+const ISSUE_REPO='wgruel/it2';
+if(new URLSearchParams(location.search).get('embed')==='1'){document.getElementById('fb-btn').remove();document.getElementById('fb-panel').remove();return}
+const $=id=>document.getElementById(id),panel=$('fb-panel'),btn=$('fb-btn'),out=$('fb-out');
+const VIEWS={home:'Startseite',issues:'User Stories',milestones:'Milestones',kanban:'Roadmap',maps:'Zusammenhänge'};
+function kontext(){
+  const p=new URLSearchParams(location.search),teile=[VIEWS[p.get('view')]||'Startseite'];
+  const dlg=document.getElementById('story-dialog');
+  if(dlg&&dlg.open){const t=document.getElementById('dialog-title');if(t&&t.textContent.trim())teile.push('Story „'+t.textContent.trim()+'“')}
+  try{const lab=p.get('lab');if(lab&&typeof LABS!=='undefined'){const l=LABS.find(x=>x.id===lab);teile.push('Lab „'+(l?l.title:lab)+'“')}}catch(e){}
+  try{const c=p.get('concept')||p.get('focus');if(c){const n=(typeof CONCEPTS!=='undefined'&&CONCEPTS[c])?CONCEPTS[c][0]:c;teile.push('Begriff „'+n+'“')}}catch(e){}
+  if(p.get('map')&&!p.get('lab'))teile.push('Karte '+p.get('map'));
+  if(p.get('milestone'))teile.push('Milestone '+p.get('milestone'));
+  if(p.get('principle'))teile.push('Prinzip '+p.get('principle'));
+  return teile.join(' › ');
+}
+let manuell=false;
+function oeffnen(){if(!manuell){$('fb-ctx-text').textContent=kontext();$('fb-ctx-input').value=kontext()}panel.hidden=false;btn.setAttribute('aria-expanded','true');$('fb-mail').focus()}
+function schliessen(){panel.hidden=true;btn.setAttribute('aria-expanded','false');btn.focus()}
+btn.addEventListener('click',()=>panel.hidden?oeffnen():schliessen());
+panel.querySelector('.fb-x').addEventListener('click',schliessen);
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden)schliessen()});
+$('fb-ctx-edit').addEventListener('click',()=>{manuell=true;$('fb-ctx-label').hidden=false;$('fb-ctx-input').focus()});
+$('fb-ctx-input').addEventListener('input',e=>{$('fb-ctx-text').textContent=e.target.value});
+try{const m=localStorage.getItem('it2-fb-mail');if(m)$('fb-mail').value=m}catch(e){}
+function msg(text,cls){const d=document.createElement('div');d.className=cls||'';d.textContent=text;out.replaceChildren(d);out.scrollIntoView({block:'nearest'})}
+function bubble(text){const d=document.createElement('div');d.className='fb-bubble me';d.textContent=text;out.before(d)}
+function githubLink(daten){
+  const titel='Feedback: '+daten.kontext.slice(0,80);
+  const body=`**Seite/Element:** ${daten.kontext}\n**URL:** ${daten.url}\n\n### Was könnte verbessert werden?\n${daten.verbesserung}\n\n### Wie sollte es aussehen?\n${daten.vorschlag||'–'}`;
+  return 'https://github.com/'+ISSUE_REPO+'/issues/new?template=feedback.md&labels=feedback&title='+encodeURIComponent(titel)+'&body='+encodeURIComponent(body);
+}
+$('fb-send').addEventListener('click',async()=>{
+  const daten={kontext:($('fb-ctx-input').value||kontext()).trim(),url:location.href,email:$('fb-mail').value.trim(),verbesserung:$('fb-what').value.trim(),vorschlag:$('fb-how').value.trim(),website:$('fb-website').value};
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(daten.email)){msg('Bitte eine gültige E-Mail-Adresse eingeben.','fb-err');$('fb-mail').focus();return}
+  if(daten.verbesserung.length<5){msg('Bitte beschreiben Sie, was verbessert werden könnte.','fb-err');$('fb-what').focus();return}
+  try{localStorage.setItem('it2-fb-mail',daten.email)}catch(e){}
+  const send=$('fb-send');send.disabled=true;msg('Wird gesendet …');
+  if(!FEEDBACK_URL){
+    bubble(daten.verbesserung);
+    const a=document.createElement('a');a.href=githubLink(daten);a.target='_blank';a.rel='noopener';a.textContent='Auf GitHub als Issue anlegen';
+    const d=document.createElement('div');d.className='fb-bubble';d.append('Fast fertig: Der Link öffnet ein vorausgefülltes Issue. Dafür brauchen Sie Ihr GitHub-Konto. Ihre E-Mail-Adresse wird dort nicht übernommen. ',a);out.replaceChildren(d);send.disabled=false;return}
+  try{
+    const r=await fetch(FEEDBACK_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(daten)});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok)throw new Error(j.fehler||('Status '+r.status));
+    bubble(daten.verbesserung);msg('Danke! Ihr Feedback ist angekommen'+(j.nummer?' (Nr. '+j.nummer+')':'')+'. Bei Rückfragen melde ich mich per E-Mail.');
+    $('fb-what').value='';$('fb-how').value='';manuell=false;$('fb-ctx-label').hidden=true;
+  }catch(e){
+    const a=document.createElement('a');a.href=githubLink(daten);a.target='_blank';a.rel='noopener';a.textContent='über GitHub senden';
+    const d=document.createElement('div');d.className='fb-err';d.append('Senden hat nicht geklappt ('+e.message+'). Sie können es ',a,' oder später erneut versuchen.');out.replaceChildren(d);
+  }finally{send.disabled=false}
+});
+})();
+</script>
+
+</body></html>
