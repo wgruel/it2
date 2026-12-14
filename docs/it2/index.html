@@ -569,27 +569,90 @@ LABS.find(x=>x.id==='ads').render=improvedAds;
 
 function capacityVisual(rate,fixed,limit,ms){const g=ui('div','capacity-visual');const f=ui('section','capacity-cell'),c=ui('section','capacity-cell');const concurrency=Math.ceil(Math.min(rate,limit)*ms/1000);f.append(ui('strong','','Festes Hosting'),note('Eine feste Modellkapazität: '+integer(fixed)+' Requests/s'));const a=ui('div','capacity-slots');const fixedSlot=ui('span','slot fixed-slot',integer(Math.min(rate,fixed))+' / '+fixed+' r/s');a.append(fixedSlot);f.append(a,note(rate>fixed?integer(rate-fixed)+' r/s über Kapazität → im Modell Fehler (z. B. 503).':'Keine Überlast in dieser Stunde.'));c.append(ui('strong','','Serverless'),note('Benötigte parallele Ausführungen: '+concurrency+' (bei '+ms+' ms)'));const slots=ui('div','capacity-slots');const shown=Math.min(18,concurrency);for(let i=0;i<shown;i++)slots.append(ui('span','slot cloud-slot',''));if(concurrency>shown)slots.append(ui('span','slot-more','+'+(concurrency-shown)));c.append(slots,note(rate>limit?integer(rate-limit)+' r/s über Cloud-Modelllimit → mögliche Drosselung (z. B. 429).':'Modell skaliert auf benötigte Ausführungen. Keine zusätzlichen Fehler.'));g.append(f,c);return g}
 
-/* Labs 14.12.: Router, Upload, Git, JSON lesen, Fake Site. Alle Daten fiktiv und lokal; es werden keine Anfragen gesendet. */
+/* Labs 14.12. (v2): Heimnetz, FTP-Upload, Git im Team, JSON lesen, Passwort und Passkey. Alle Daten fiktiv und lokal; es werden keine Anfragen gesendet. */
 (function(){
-const css=`.x-zones{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0}
-.x-zone{border:1px solid var(--lab-border,#d6dde3);border-radius:8px;padding:8px;background:#fff;min-height:96px}
-.x-zone h4{margin:0 0 6px;font-size:13px}
-.x-zone.hot{border-color:#2465a2;box-shadow:0 0 0 2px #2465a233}
-.x-zone small{display:block;color:#51626f;margin-top:4px}
-.x-tree{font:12px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;background:#f6f8fa;border:1px solid #e0e6eb;border-radius:6px;padding:8px;white-space:pre;overflow:auto}
-.x-steps{margin:6px 0;padding-left:20px}.x-steps li{margin:3px 0}
-.x-ok{color:#1d6b48;font-weight:600}.x-bad{color:#a5352a;font-weight:600}
+const css=`
+.n-wrap{display:grid;gap:14px}
+.n-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.n-cols3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+@media (max-width:860px){.n-cols,.n-cols3{grid-template-columns:1fr}}
+.n-box{border:1px solid var(--lab-border,#d6dde3);border-radius:10px;background:#fff;padding:12px}
+.n-box h4{margin:0 0 8px;font-size:14px}
+.n-term{background:#14181d;color:#d7e2ea;border-radius:8px;font:12.5px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;padding:10px;height:260px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+.n-term .ok{color:#8fd19e}.n-term .err{color:#ff9b8f}.n-term .dim{color:#8a99a6}.n-term .cmd{color:#fff}
+.n-tin{display:flex;gap:6px;margin-top:6px;align-items:center}
+.n-tin span{font:12.5px ui-monospace,Consolas,monospace;color:#33475b;white-space:nowrap}
+.n-tin input{flex:1;font:13px ui-monospace,Consolas,monospace;padding:6px 8px;border:1px solid #c9d2da;border-radius:6px;min-width:0}
+.n-chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.n-chip{font:12px ui-monospace,Consolas,monospace;border:1px solid #c9d2da;background:#f6f8fa;border-radius:12px;padding:2px 9px;cursor:pointer}
+.n-chip:hover{background:#e9eef3}
+.n-win{border:1px solid #c9d2da;border-radius:8px;overflow:hidden;background:#fff}
+.n-winbar{display:flex;gap:6px;align-items:center;background:#eef1f4;border-bottom:1px solid #dde3e8;padding:6px 8px}
+.n-winbar input{flex:1;font:12.5px ui-monospace,Consolas,monospace;padding:4px 8px;border:1px solid #c9d2da;border-radius:12px;min-width:0}
+.n-winbody{min-height:170px;padding:12px;font-size:14px}
+.n-error{color:#3c4043;padding:8px 4px}
+.n-error h3{font-size:18px;margin:6px 0}
+.n-error code{display:block;color:#5f6368;margin-top:10px;font-size:12px}
+.n-doc{font-size:13.5px;line-height:1.55}
+.n-doc table{border-collapse:collapse;width:100%;margin:6px 0}
+.n-doc td,.n-doc th{border-bottom:1px solid #e3e8ec;padding:4px 6px;text-align:left;vertical-align:top}
+.n-doc code{font:12.5px ui-monospace,Consolas,monospace;background:#f1f4f7;padding:0 4px;border-radius:3px}
+.n-letter{background:#fffdf7;border:1px solid #e6dcc3;border-radius:8px;padding:14px 16px}
+.n-svg{width:100%;height:auto;display:block;background:#fbfcfd;border:1px solid #e3e8ec;border-radius:10px}
+.n-flash{animation:nflash 1.2s ease}
+@keyframes nflash{0%{box-shadow:0 0 0 3px #2465a2}100%{box-shadow:0 0 0 0 transparent}}
+.n-ok{color:#1d6b48;font-weight:600}.n-bad{color:#a5352a;font-weight:600}
+.n-list{font:13px ui-monospace,Consolas,monospace;border:1px solid #dde3e8;border-radius:6px;min-height:190px;max-height:260px;overflow:auto;background:#fff}
+.n-row{display:flex;gap:8px;align-items:center;padding:3px 8px;cursor:default;user-select:none}
+.n-row:hover{background:#f1f5f9}.n-row.sel{background:#dbe9f7}
+.n-row .sz{margin-left:auto;color:#7b8a97;font-size:12px}
+.n-path{font:12px ui-monospace,Consolas,monospace;color:#33475b;margin:4px 0;overflow-wrap:anywhere}
+.n-log{margin-top:8px;font:12px ui-monospace,Consolas,monospace;background:#f6f8fa;border:1px solid #e0e6eb;border-radius:6px;height:96px;overflow:auto;padding:6px 8px;white-space:pre-wrap}
+.n-log .err{color:#a5352a}.n-log .ok{color:#1d6b48}
+.n-form{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
+.n-form label{display:flex;flex-direction:column;font-size:12px;color:#51626f;gap:2px}
+.n-form input,.n-form select{font:13px system-ui;padding:5px 7px;border:1px solid #c9d2da;border-radius:5px}
+.n-zone{border:1px dashed #b8c4ce;border-radius:8px;padding:8px;background:#fbfcfd;min-width:0}
+.n-zone h5{margin:0 0 6px;font-size:12.5px}
+.n-machine{border:2px solid #33475b;border-radius:12px;padding:10px;background:#fff;min-width:0}
+.n-machine>h4{margin:0 0 8px;font-size:15px}
+.n-file{font:11.5px/1.45 ui-monospace,Consolas,monospace;background:#f6f8fa;border:1px solid #e3e8ec;border-radius:5px;padding:6px;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
+.n-commits{font:11.5px/1.5 ui-monospace,Consolas,monospace;margin:4px 0 0;padding:0;list-style:none}
+.n-commits li{padding:1px 0}
+.n-tag{display:inline-block;font:11px ui-monospace,Consolas,monospace;border:1px solid #33475b;border-radius:10px;padding:0 6px;margin-right:4px}
+.n-page{border:1px solid #d6dde3;border-radius:6px;padding:10px;font-family:Georgia,serif}
+.n-steps{margin:6px 0;padding-left:20px;font-size:13.5px}.n-steps li{margin:2px 0}
+.n-todo{list-style:none;padding:0;margin:0;font-size:13.5px}.n-todo li{padding:2px 0}
+.n-todo li::before{content:"☐ ";}.n-todo li.done::before{content:"☑ ";color:#1d6b48}
+details.n-help{border:1px solid #e0e6eb;border-radius:8px;padding:6px 10px;background:#fff}
+details.n-help summary{cursor:pointer;font-weight:600}
 .x-json{font:13px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace;background:#1d2b37;color:#dbe8f1;border-radius:6px;padding:10px;white-space:pre;overflow:auto;max-height:380px}
 .x-json .k{color:#9cc8ef}.x-json .w{cursor:pointer;border-radius:3px;padding:0 2px}.x-json .w:hover{background:#ffffff26}.x-json .s{color:#b7e3a6}.x-json .n{color:#f3c98b}.x-json .b{color:#e9a6d6}
-.x-site{border:1px solid var(--lab-border,#d6dde3);border-radius:8px;overflow:hidden;background:#fff}
-.x-bar{background:#eef1f4;padding:6px 10px;font:12px ui-monospace,Consolas,monospace;border-bottom:1px solid #dde3e8}
-.x-site .x-body{padding:10px}
-.x-site input{display:block;width:100%;margin:4px 0 8px;padding:6px;border:1px solid #c9d2da;border-radius:5px;font:inherit}
-.x-hash mark{background:#ffe08a}
-@media (max-width:760px){.x-zones{grid-template-columns:1fr}}`;
+`;
 const st=document.createElement('style');st.textContent=css;document.head.append(st);
-const H=(tag,cls,text)=>ui(tag,cls,text);
-function steps(items){const ol=H('ol','x-steps');for(const [t,ok] of items){const li=H('li');const s=H('span',ok===true?'x-ok':ok===false?'x-bad':'',t);li.append(s);ol.append(li)}return ol}
+const H=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e};
+const btn=(t,fn,primary)=>{const b=act(t,fn,primary);return b};
+function flash(el){if(!el)return;el.classList.remove('n-flash');void el.offsetWidth;el.classList.add('n-flash')}
+function doc(html){const d=H('div','n-doc');d.innerHTML=html;return d}
+function helpBox(title,html,open){const d=H('details','n-help');if(open)d.open=true;d.append(H('summary','',title),doc(html));return d}
+/* Terminal: gibt Zeilen aus, nimmt Befehle an. */
+function terminal(parent,prompt,onCmd,chips){
+ const out=H('div','n-term'),row=H('div','n-tin'),p=H('span','',prompt),inp=H('input');inp.spellcheck=false;inp.setAttribute('autocapitalize','off');inp.setAttribute('autocomplete','off');inp.placeholder='Befehl eingeben, Enter';
+ row.append(p,inp);parent.append(out,row);const hist=[];let hi=0;
+ const t={print(text,cls){for(const line of String(text).split('\n')){const d=H('div',cls||'',line);out.append(d)}out.scrollTop=out.scrollHeight},
+  run(cmd){t.print(prompt+' '+cmd,'cmd');hist.push(cmd);hi=hist.length;onCmd(cmd.trim(),t)},clear(){out.replaceChildren()},input:inp,el:out};
+ inp.addEventListener('keydown',e=>{if(e.key==='Enter'&&inp.value.trim()){const c=inp.value;inp.value='';t.run(c)}else if(e.key==='ArrowUp'&&hist.length){hi=Math.max(0,hi-1);inp.value=hist[hi]}else if(e.key==='ArrowDown'){hi=Math.min(hist.length,hi+1);inp.value=hist[hi]||''}});
+ if(chips){const c=H('div','n-chips');for(const x of chips){const b=H('button','n-chip',x);b.type='button';b.onclick=()=>{if(x.endsWith(' ')){inp.value=x;inp.focus()}else t.run(x)};c.append(b)}parent.append(c)}
+ return t}
+const S='http://www.w3.org/2000/svg';
+function sv(tag,attrs,text){const n=document.createElementNS(S,tag);for(const[k,v]of Object.entries(attrs||{}))n.setAttribute(k,String(v));if(text!==undefined)n.textContent=text;return n}
+/* kleine Illustration als "Bild" einer Webseite */
+function bandBild(w=260){const s=sv('svg',{viewBox:'0 0 260 120',width:w,role:'img','aria-label':'Bühne mit drei Musikern'});
+ s.append(sv('rect',{x:0,y:0,width:260,height:120,fill:'#1b1b2f'}),sv('polygon',{points:'60,0 90,0 120,95 30,95',fill:'#ffd86b',opacity:.22}),sv('polygon',{points:'170,0 200,0 230,95 140,95',fill:'#7fd3ff',opacity:.22}),sv('rect',{x:0,y:95,width:260,height:25,fill:'#3a2f2a'}));
+ [[75,'#ff5f2e'],[130,'#ffd86b'],[185,'#7fd3ff']].forEach(([x,c])=>{s.append(sv('circle',{cx:x,cy:52,r:9,fill:c}),sv('rect',{x:x-8,y:62,width:16,height:30,rx:4,fill:c}))});
+ s.append(sv('rect',{x:20,y:70,width:16,height:25,fill:'#555'}),sv('rect',{x:224,y:70,width:16,height:25,fill:'#555'}));return s}
+function kaputtBild(alt){const d=H('span','');d.style.cssText='display:inline-flex;gap:6px;align-items:center;border:1px dashed #b8c4ce;padding:6px 10px;color:#5f6368;font-size:13px';d.textContent='🖼︎ '+alt;return d}
+function chromeFehler(titel,text,code){const d=H('div','n-error');d.append(H('div','','☹'),H('h3','',titel),H('p','',text),H('code','',code));return d}
 
 Object.assign(SOURCES,{
  rfc1918:['RFC 1918 · Private Adressbereiche','https://www.rfc-editor.org/rfc/rfc1918'],
@@ -598,146 +661,532 @@ Object.assign(SOURCES,{
  gitbasics:['Pro Git · Änderungen speichern','https://git-scm.com/book/de/v2/Git-Grundlagen-%C3%84nderungen-nachverfolgen-und-im-Repository-speichern'],
  gitrevert:['Git · git revert','https://git-scm.com/docs/git-revert'],
  gitbranch:['Pro Git · Branches','https://git-scm.com/book/de/v2/Git-Branching-Branches-auf-einen-Blick'],
+ gitremote:['Pro Git · Mit Remotes arbeiten','https://git-scm.com/book/de/v2/Git-Grundlagen-Mit-Remotes-arbeiten'],
  passkeys:['passkeys.dev · Was sind Passkeys?','https://passkeys.dev/'],
- pwned:['Have I Been Pwned · Pwned Passwords API','https://haveibeenpwned.com/API/v3#PwnedPasswords']
+ webauthn:['MDN · Web Authentication API','https://developer.mozilla.org/en-US/docs/Web/API/Web_Authentication_API'],
+ pwned:['Have I Been Pwned · Pwned Passwords API','https://haveibeenpwned.com/API/v3#PwnedPasswords'],
+ owasppw:['OWASP · Password Storage Cheat Sheet','https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html'],
+ sftp:['MDN · Upload files to a web server','https://developer.mozilla.org/en-US/docs/Learn_web_development/Howto/Tools_and_setup/Upload_files_to_a_web_server']
 });
 
-/* ---------------- 1 Router ---------------- */
-function labRouter(root){
- const PUBLIC='203.0.113.57',SERVER='192.168.178.20';
- const cfg={zugang:'',dhcp:true,dns:'auto',fwd:false};
- let laptop=null;
- const a=pane('1 · Router-Oberfläche'),b=pane('2 · Ihr Netz zu Hause'),c=pane('3 · Was passiert?'),g=grid(a,b,c);g.classList.add('three');root.append(g);
- a.append(note('Ihr Provider hat Ihnen geschickt: Zugangskennung kunde-4711@isp.example'));
- const zug=field(a,'Zugangskennung (Internet)','');zug.placeholder='kunde-…@isp.example';
- const dhcp=check(a,'DHCP-Server an (verteilt Adressen im Heimnetz)',true);
- const dns=pick(a,'DNS-Server für das Heimnetz',[['auto','automatisch vom Provider'],['falsch','manuell: 192.168.178.53'],['quad9','manuell: 9.9.9.9']],'auto');
- const fwd=check(a,'Portweiterleitung: Port 80 → '+SERVER+' (Raspberry Pi)',false);
- a.append(act('Einstellungen übernehmen',()=>{read();out(result('Gespeichert','Der Router arbeitet mit den neuen Einstellungen. Verbinden Sie den Laptop neu, wenn Sie DHCP geändert haben.'))},true));
- const fall=pick(a,'Störfall üben',[['','– Störfall auswählen –'],['d','„Mein Laptop hat kein Internet“'],['n','„Google geht nicht, aber 9.9.9.9 antwortet“'],['z','„Seit dem Routertausch ist alles offline“'],['f','„Meine Seite auf dem Pi ist von außen nicht erreichbar“']],'');
- fall.onchange=()=>{const v=fall.value;if(!v)return;zug.value='kunde-4711@isp.example';dhcp.checked=true;dns.value='auto';fwd.checked=true;if(v==='d')dhcp.checked=false;if(v==='n')dns.value='falsch';if(v==='z')zug.value='kunde-4117@isp.example';if(v==='f')fwd.checked=false;read();laptop=null;draw();out(result('Störfall geladen','Testen Sie mit den Knöpfen in der Mitte, finden Sie die Ursache in der Router-Oberfläche und beheben Sie sie.'))};
- function read(){cfg.zugang=zug.value.trim();cfg.dhcp=dhcp.checked;cfg.dns=dns.value;cfg.fwd=fwd.checked;draw()}
- const online=()=>cfg.zugang==='kunde-4711@isp.example';
- const net=H('div');b.append(net);
- const tests=H('div','lab-choices');b.append(tests);
- tests.append(act('Laptop mit WLAN verbinden',connect),act('Laptop: www.fetchncatch.example öffnen',browse),act('Laptop: 9.9.9.9 anpingen',ping),act('Externer Rechner: http://'+PUBLIC+'/',outside),act('Externer Rechner: http://'+SERVER+'/',outsidePrivate));
- const res=H('div');c.append(res);
- function out(...n){res.replaceChildren(...n);revealResult(res)}
- function draw(){net.replaceChildren(code(
-`Internet
-   │  außen: ${online()?PUBLIC:'offline'}
- Router
-   │  innen: 192.168.178.1
-   ├─ Laptop  ${laptop||'–'}
-   └─ Pi      ${SERVER}
-              (fest, Webserver :80)`))}
- function connect(){read();laptop=cfg.dhcp?'192.168.178.23':'169.254.17.4';
-  out(cfg.dhcp?result('Adresse erhalten','DHCP: Laptop fragt „Wer gibt mir eine Adresse?“. Router antwortet: IP 192.168.178.23, Gateway 192.168.178.1, DNS 192.168.178.1.',true):result('Keine Adresse vom Router','Niemand antwortet auf die DHCP-Anfrage. Der Laptop gibt sich selbst 169.254.17.4. Damit erreicht er weder den Router noch das Internet.',false));draw()}
- function ping(){read();if(!laptop)return out(result('Erst verbinden','Der Laptop ist noch nicht im WLAN.',false));
-  const s=[['Laptop hat Adresse '+laptop,laptop.startsWith('192.')]];
-  if(!laptop.startsWith('192.'))return out(steps(s),result('Kein Weg nach draußen','Ohne gültige Adresse kennt der Laptop kein Gateway.',false));
-  s.push(['Paket an Gateway 192.168.178.1',true]);
-  if(!online()){s.push(['Router hat keine Internetverbindung (Zugangskennung falsch)',false]);return out(steps(s),result('Zeitüberschreitung','Der Router kann nichts weiterleiten.',false))}
-  s.push(['NAT: Router ersetzt Absender '+laptop+' durch '+PUBLIC,true],['Antwort von 9.9.9.9 an '+PUBLIC+', Router gibt sie an '+laptop+' zurück',true]);
-  out(steps(s),result('Antwort von 9.9.9.9','Das Internet funktioniert, auch ohne DNS: Hier wurde eine IP-Adresse benutzt, kein Name.',true))}
- function browse(){read();if(!laptop)return out(result('Erst verbinden','Der Laptop ist noch nicht im WLAN.',false));
-  const s=[['Laptop hat Adresse '+laptop,laptop.startsWith('192.')]];
-  if(!laptop.startsWith('192.'))return out(steps(s),result('Seite nicht erreichbar','Keine gültige Adresse, kein DNS, kein Gateway.',false));
-  if(!online()){s.push(['DNS-Frage an den Router: Wer ist www.fetchncatch.example?',true],['Router fragt den Provider-DNS … keine Internetverbindung',false]);return out(steps(s),result('DNS_PROBE_FINISHED_NO_INTERNET','Der Router selbst ist nicht online. Prüfen Sie die Zugangskennung.',false))}
-  if(cfg.dns==='falsch'){s.push(['DNS-Frage an 192.168.178.53 … niemand antwortet',false]);return out(steps(s),result('Server nicht gefunden','Das Internet geht (ping 9.9.9.9 klappt), aber Namen werden nicht aufgelöst. Typisches DNS-Problem.',false))}
-  s.push(['DNS: www.fetchncatch.example → 198.51.100.80',true],['HTTP-Request an 198.51.100.80, Absender nach NAT: '+PUBLIC,true],['200 OK, der Router leitet die Antwort an '+laptop+' weiter',true]);
-  out(steps(s),result('Seite geladen','Name → IP (DNS), dann Request (HTTP). Der Webserver sieht nur '+PUBLIC+', nicht '+laptop+'.',true))}
- function outside(){read();const s=[['Externer Rechner sendet GET / an '+PUBLIC+':80',true]];
-  if(!online()){s.push(['Diese Adresse ist gerade nicht vergeben: Router offline',false]);return out(steps(s),result('Zeitüberschreitung','Ohne Internetverbindung ist der Router von außen unsichtbar.',false))}
-  if(!cfg.fwd){s.push(['Router empfängt die Anfrage. Kein Gerät im Heimnetz hat sie angefordert.',true],['Keine Portweiterleitung: Router verwirft die Anfrage',false]);return out(steps(s),result('Verbindung abgelehnt','Gut für die Sicherheit: Von außen kommt niemand ungefragt ins Heimnetz. Für einen eigenen Webserver brauchen Sie eine Weiterleitung.',false))}
-  s.push(['Portweiterleitung: Port 80 → '+SERVER+':80',true],['Raspberry Pi antwortet 200 OK',true]);
-  out(steps(s),result('Seite vom Pi geladen','Jetzt ist der Pi aus dem Internet erreichbar, mit allen Risiken: Updates, Passwörter, Angriffe. Die öffentliche IP kann sich außerdem täglich ändern.',true))}
- function outsidePrivate(){out(steps([['Externer Rechner sendet GET / an '+SERVER,true],['192.168.x.x ist ein privater Bereich und wird im Internet nicht weitergeleitet',false]]),result('Nicht erreichbar','Dieselbe Adresse 192.168.178.20 gibt es in Millionen Heimnetzen. Von außen zählt nur die öffentliche Adresse des Routers.',false))}
- draw();out(note('Stellen Sie den Router ein und testen Sie dann mit den Knöpfen in der Mitte.'));
-}
-
-/* ---------------- 2 Upload & Document Root ---------------- */
-function labUpload(root){
- const local={'index.html':'','kontakt.html':'<h1>Kontakt</h1>','css/style.css':'h1{color:navy}','bilder/Logo.JPG':'[Bild]'};
- let imgName='bilder/Logo.JPG',src='bilder/logo.jpg';
- const ROOT='/home/kunde42/htdocs/';let server={'/home/kunde42/logs/access.log':'[Log]'};
- const a=pane('1 · Ihr Rechner'),b=pane('2 · Server (SFTP)'),c=pane('3 · Browser'),g=grid(a,b,c);g.classList.add('three');root.append(g);
- const localTree=H('div','x-tree');a.append(localTree);
- const srcField=field(a,'Im index.html: <img src="…">',src);srcField.oninput=()=>{src=srcField.value.trim();drawLocal()};
- const ren=pick(a,'Dateiname des Bildes auf Ihrem Rechner',[['bilder/Logo.JPG','bilder/Logo.JPG'],['bilder/logo.jpg','bilder/logo.jpg']],imgName);ren.onchange=()=>{delete local[imgName];imgName=ren.value;local[imgName]='[Bild]';drawLocal()};
- const preview=H('div');a.append(H('h3','','Lokale Vorschau (Doppelklick auf index.html)'),preview);
- b.append(note('Nach dem Login landen Sie in /home/kunde42/. Der Webserver liefert nur aus dem DocumentRoot aus: '+ROOT));
- const target=pick(b,'Zielordner für den Upload',[['/home/kunde42/','/home/kunde42/  (Startordner nach Login)'],[ROOT,ROOT],[ROOT+'website/',ROOT+'website/']],'/home/kunde42/');
- const withFolders=check(b,'Unterordner css/ und bilder/ mit hochladen',true);
- b.append(strip(act('Alles hochladen →',upload,true),act('Server leeren',()=>{server={'/home/kunde42/logs/access.log':'[Log]'};drawServer()})));
- const serverTree=H('div','x-tree');b.append(serverTree);
- const url=field(c,'Adresszeile','http://kunde42.example/');const presets=H('div','lab-choices');c.append(presets);
- for(const p of ['/','/index.html','/kontakt.html','/website/','/'+'bilder/logo.jpg','/'+'bilder/Logo.JPG'])presets.append(act(p,()=>{url.value='http://kunde42.example'+p;go()}));
- c.append(act('Aufrufen',go,true));const res=H('div');c.append(res);
- function html(){return '<link rel="stylesheet" href="css/style.css">\n<h1>Buchtipps</h1>\n<img src="'+src+'">\n<a href="kontakt.html">Kontakt</a>'}
- function drawLocal(){local['index.html']=html();localTree.textContent='Projekt/\n'+Object.keys(local).sort().map(k=>'  '+k).join('\n');
-  const found=Object.keys(local).some(k=>k.toLowerCase()===src.toLowerCase());
-  preview.replaceChildren(result(found?'Bild wird angezeigt':'Bild fehlt',found?'Windows und macOS unterscheiden Groß- und Kleinschreibung bei Dateinamen normalerweise nicht. Lokal fällt der Fehler deshalb oft nicht auf.':'Auch lokal findet der Browser '+src+' nicht.',found))}
- function upload(){const t=target.value;for(const [k,v] of Object.entries(local)){if(!withFolders.checked&&k.includes('/'))continue;server[t+k]=v}drawServer();res.replaceChildren(result('Hochgeladen',(withFolders.checked?'Alle Dateien':'Nur Dateien ohne Unterordner')+' nach '+t+'. Rufen Sie die Seite jetzt im Browser auf.'))}
- function drawServer(){const keys=Object.keys(server).sort();serverTree.textContent=keys.map(k=>(k.startsWith(ROOT)?'🌐 ':'   ')+k).join('\n')+'\n\n🌐 = über das Web erreichbar'}
- function lookup(path){return Object.keys(server).find(k=>k===path)}
- function go(){let u;try{u=new URL(url.value)}catch{return res.replaceChildren(result('Ungültige URL','',false))}
-  let p=decodeURIComponent(u.pathname);let file=ROOT+p.replace(/^\//,'');if(file.endsWith('/'))file+='index.html';
-  const hit=lookup(file);const s=[['GET '+p,true],['DocumentRoot + Pfad = '+file,true]];
-  if(!hit){const near=Object.keys(server).find(k=>k.toLowerCase()===file.toLowerCase());const where=Object.keys(server).find(k=>k.endsWith('/'+file.split('/').pop())&&!k.startsWith(ROOT));
-   s.push(['Datei existiert nicht',false]);
-   return res.replaceChildren(steps(s),result('404 Not Found',near?'Fast: Auf dem Server liegt '+near+'. Linux unterscheidet Groß- und Kleinschreibung.':where?'Die Datei liegt in '+where+', also außerhalb des DocumentRoot.':'Prüfen Sie Zielordner und Dateinamen.',false))}
-  s.push(['Datei gefunden, 200 OK',true]);
-  if(!file.endsWith('index.html')){return res.replaceChildren(steps(s),result('200 OK',file.endsWith('.html')?'Seite wird angezeigt.':'Datei wird ausgeliefert.',true))}
-  const base=file.slice(0,file.lastIndexOf('/')+1);const sub=[];
-  for(const [t,ref] of [['CSS','css/style.css'],['Bild',src],['Link','kontakt.html']]){const ok=!!lookup(base+ref);sub.push([t+': GET '+(base+ref).replace(ROOT,'/')+' → '+(ok?'200':'404'),ok])}
-  const allOk=sub.every(x=>x[1]);
-  res.replaceChildren(steps(s.concat(sub)),result(allOk?'Seite vollständig':'Seite lädt, aber etwas fehlt',allOk?'HTML, CSS, Bild und Link funktionieren auf dem Server.':'Jede eingebundene Datei ist ein eigener Request. Ein 404 beim Bild zeigt sich nur als kaputtes Bildsymbol.',allOk));revealResult(res)}
- drawLocal();drawServer();res.append(note('Laden Sie hoch und rufen Sie die Startseite auf.'));
-}
-
-/* ---------------- 3 Git: Wo liegt meine Änderung? ---------------- */
-function labGitWhere(root){
- const EDITS=['<h1>Buchtipps</h1>','<h1>Buchtipps für Dezember</h1>','<h1>Buchtipps für Dezember</h1>\n<p>Neu: Krimis</p>','<h1>Buchtipps für Dezember</h1>\n<p>Neu: Krimis</p>\n<p>FEHLER: Preis 0 €</p>'];
- let n=0,work,staged,commits,branches,head,remote,msgs;
- function reset(){commits=[{id:'a1f3c09',text:EDITS[0],msg:'Erste Version',parent:null}];branches={main:'a1f3c09'};head='main';remote={main:'a1f3c09'};work=EDITS[0];staged=null;n=0;msgs=[]}
+/* ================= Heimnetz ================= */
+function labNetz(root){
+ const PROV={user:'kunde-4711@isp.example',pass:'Sonne-Mond-42'},ROUTERPW='Blauwal-73',WLAN='Heimnetz-7F',WKEY='4829 1735 6620 1184';
+ const DNS_PROV='192.0.2.53',WAN='203.0.113.57',WEB='198.51.100.80';
+ const NAMES={'www.fetchncatch.example':WEB,'fetchncatch.example':WEB,'dns.provider.example':DNS_PROV};
+ const HOP={router:'192.168.178.1',isp:'192.0.2.1',bb:'192.0.2.65',rz:'198.51.100.1',web:WEB,dns:DNS_PROV};
+ let ST,dev;
+ function reset(){ST={isp:{user:'',pass:''},dhcp:true,dnsMode:'auto',dnsIp:'',fwd:false,rtLogin:{me:false,b:false}};
+  dev={me:{name:'Mein Laptop',wlan:false,ip:null,lease:'192.168.178.23'},b:{name:'Rechner von Sam',wlan:false,ip:null,lease:'192.168.178.31',web:false}}}
  reset();
- const c=(id)=>commits.find(x=>x.id===id);
- const tip=()=>c(branches[head]);
- const newId=()=>Math.random().toString(16).slice(2,9);
- const controls=pane('Befehle'),view=pane('Wo liegt was?'),g=grid(controls,view);root.append(g);
- const zones=H('div','x-zones');view.append(zones);const live=H('div');const log=H('div');view.append(live,H('h3','','Terminal'),log);
- controls.append(H('h3','','Datei index.html'),strip(act('Datei bearbeiten',edit),act('Fehler einbauen',bug)));
- controls.append(H('h3','','Speichern & teilen'),strip(act('git add',add),act('git commit',commit),act('git push',push)));
- controls.append(H('h3','','Rückgängig machen'),strip(act('git restore index.html',restore),act('git revert HEAD',revert)));
- controls.append(H('h3','','Branches'),strip(act('git switch -c design',branch),act('git switch main',()=>sw('main')),act('git switch design',()=>sw('design')),act('git merge design',merge)));
- controls.append(H('h3','','Szenario'),strip(act('Laptop geht verloren',lost),act('Neu starten',()=>{reset();draw('Neu gestartet.')})));
- controls.append(note('Modell: eine Datei, ein Remote (GitHub). GitHub Pages zeigt den Stand von main auf GitHub.'));
- function say(cmd,text,ok){msgs.unshift([cmd,text,ok]);msgs=msgs.slice(0,6)}
- function edit(){const cur=EDITS.indexOf(work);work=(cur>=0&&cur<2)?EDITS[cur+1]:work.replace(/\n<p>FEHLER.*<\/p>/,'')+'\n<p>Änderung '+(++n)+'</p>';draw('Datei im Editor geändert und gespeichert (Strg+S).',null,'work')}
- function bug(){work=EDITS[3];draw('Fehler in die Datei geschrieben.',null,'work')}
- function add(){if(work===(staged??tip().text)){say('git add index.html','Keine Änderung zum Vormerken.',false);return draw()}staged=work;say('git add index.html','Änderung für den nächsten Commit vorgemerkt.',true);draw(null,null,'stage')}
- function commit(){if(staged===null){say('git commit -m "…"','nothing to commit. Erst git add.',false);return draw()}const id=newId();commits.push({id,text:staged,msg:staged.includes('FEHLER')?'Preise ergänzt':'Text aktualisiert',parent:branches[head]});branches[head]=id;staged=null;say('git commit -m "…"','Neuer Commit '+id+' auf '+head+'.',true);draw(null,null,'repo')}
- function ancestors(id){const s=new Set();let x=c(id);while(x){s.add(x.id);x=c(x.parent)}return s}
- function push(){if(remote[head]===branches[head]){say('git push','Everything up-to-date.',false);return draw()}if(remote[head]&&!ancestors(branches[head]).has(remote[head])){say('git push','rejected: GitHub hat Commits, die Sie nicht haben.',false);return draw()}remote[head]=branches[head];say('git push','Commits von '+head+' nach GitHub übertragen.',true);draw(null,null,'remote')}
- function restore(){if(work===(staged??tip().text)){say('git restore index.html','Nichts zu verwerfen.',false);return draw()}work=staged??tip().text;say('git restore index.html','Ungespeicherte Änderung verworfen. Sie ist weg, Git hatte sie nie.',true);draw(null,null,'work')}
- function revert(){const t=tip();if(!t.parent){say('git revert HEAD','Der erste Commit lässt sich hier nicht zurücknehmen.',false);return draw()}if(work!==t.text||staged!==null){say('git revert HEAD','Bitte erst offene Änderungen committen oder verwerfen.',false);return draw()}const id=newId();const back=c(t.parent).text;commits.push({id,text:back,msg:'Revert "'+t.msg+'"',parent:t.id});branches[head]=id;work=back;say('git revert HEAD','Neuer Commit '+id+' macht '+t.id+' rückgängig. Die Geschichte bleibt erhalten. Danach: git push.',true);draw(null,null,'repo')}
- function branch(){if(branches.design){say('git switch -c design','Branch design existiert schon.',false);return draw()}branches.design=branches[head];head='design';say('git switch -c design','Neuer Branch design, zeigt auf '+branches.design+'.',true);draw()}
- function sw(b){if(!branches[b]){say('git switch '+b,'Branch '+b+' gibt es nicht.',false);return draw()}if(work!==tip().text||staged!==null){say('git switch '+b,'error: Ihre lokalen Änderungen würden überschrieben. Erst committen oder verwerfen.',false);return draw()}head=b;work=tip().text;say('git switch '+b,'Jetzt auf '+b+'. Die Datei zeigt den Stand dieses Branches.',true);draw(null,null,'work')}
- function merge(){if(head!=='main'||!branches.design){say('git merge design','Wechseln Sie zuerst auf main, und design muss existieren.',false);return draw()}if(ancestors(branches.main).has(branches.design)){say('git merge design','Already up to date.',false);return draw()}if(ancestors(branches.design).has(branches.main)){branches.main=branches.design;work=tip().text;say('git merge design','Fast-forward: main zeigt jetzt auf '+branches.main+'. Danach: git push.',true)}else{const id=newId();commits.push({id,text:c(branches.design).text,msg:'Merge design',parent:branches.main});branches.main=id;work=tip().text;say('git merge design','Merge-Commit '+id+' (vereinfacht: Version von design übernommen).',true)}draw(null,null,'repo')}
- function lost(){const safe=remote.main;const localOnly=commits.filter(x=>!ancestors(remote.main).has(x.id)&&!(remote.design&&ancestors(remote.design).has(x.id))).length;const lostWork=work!==tip().text||staged!==null;
-  zones.replaceChildren(result('Laptop weg: Was bleibt?','Auf GitHub sicher: Stand '+safe+'. Verloren: '+localOnly+' nicht gepushte(r) Commit(s)'+(lostWork?' und Ihre nicht committeten Änderungen':'')+'.',localOnly===0&&!lostWork));
-  live.replaceChildren(note('git clone auf einem neuen Rechner holt genau den Stand von GitHub. Klicken Sie „Neu starten“, um weiterzuüben.'))}
- function draw(info,_,hot){const status=[];if(work!==(staged??tip().text))status.push('geändert, nicht vorgemerkt');if(staged!==null)status.push('vorgemerkt, nicht committed');const ahead=commits.filter(x=>ancestors(branches[head]).has(x.id)&&!(remote[head]&&ancestors(remote[head]).has(x.id))).length;
-  const z=(key,title,content,sub)=>{const d=H('div','x-zone'+(hot===key?' hot':''));d.append(H('h4','',title),code(content),H('small','',sub));return d};
-  zones.replaceChildren(
-   z('work','1 · Arbeitsordner',work,status.length?status.join(', '):'sauber · git status: nothing to commit'),
-   z('stage','2 · Staging',staged??'(leer)','git add legt hier ab'),
-   z('repo','3 · Lokales Repository',Object.entries(branches).map(([b,id])=>(b===head?'* ':'  ')+b+' → '+id).join('\n')+'\n\n'+commits.filter(x=>ancestors(branches[head]).has(x.id)).slice().reverse().map(x=>x.id+' '+x.msg).join('\n'),ahead?ahead+' Commit(s) noch nicht auf GitHub':'mit GitHub abgeglichen'),
-   z('remote','4 · GitHub',Object.entries(remote).map(([b,id])=>b+' → '+id).join('\n'),'nur das hier sehen andere'));
-  const pageText=c(remote.main).text;live.replaceChildren(H('h3','','Live-Seite (GitHub Pages, main)'),code(pageText,true),pageText.includes('FEHLER')?result('Fehler ist online','Nehmen Sie ihn mit git revert HEAD zurück und pushen Sie.',false):H('span'));
-  log.replaceChildren(...msgs.map(([cmd,t,ok])=>result('$ '+cmd,t,ok)));if(info)log.prepend(note(info))}
- draw();
+ const wanUp=()=>ST.isp.user===PROV.user&&ST.isp.pass===PROV.pass;
+ const dnsSrv=()=>ST.dnsMode==='auto'?DNS_PROV:ST.dnsIp.trim();
+ const hasIp=d=>d.wlan&&d.ip&&!d.ip.startsWith('169.254');
+
+ /* ----- Unterlagen ----- */
+ const docs=H('details','n-help');docs.open=true;docs.append(H('summary','','Ihre Unterlagen: Brief des Internetanbieters und Aufkleber am Router'));
+ const dc=H('div','n-cols');dc.style.marginTop='8px';
+ const brief=H('div','n-letter');brief.innerHTML=`<strong>Netzwerk AG (fiktiv) · Ihre Zugangsdaten</strong><br><br>
+ <table class="n-doc"><tr><td>Kundennummer</td><td><code>55 120 449</code></td></tr><tr><td>Tarif</td><td>Glasfaser 250</td></tr>
+ <tr><td>Internet-Benutzername</td><td><code>${PROV.user}</code></td></tr><tr><td>Internet-Kennwort</td><td><code>${PROV.pass}</code></td></tr>
+ <tr><td>DNS-Server</td><td>werden automatisch zugewiesen</td></tr><tr><td>Störungshotline</td><td>0800 000 000 (fiktiv)</td></tr></table>
+ <p class="lab-note">Tragen Sie Benutzername und Kennwort in die Oberfläche Ihres Routers ein. Erst dann hat der Router Internet.</p>`;
+ const kleber=H('div','n-letter');kleber.innerHTML=`<strong>Aufkleber auf der Unterseite des Routers</strong><br><br>
+ <table class="n-doc"><tr><td>WLAN-Name (SSID)</td><td><code>${WLAN}</code></td></tr><tr><td>WLAN-Schlüssel</td><td><code>${WKEY}</code></td></tr>
+ <tr><td>Router-Oberfläche</td><td><code>http://192.168.178.1</code></td></tr><tr><td>Gerätekennwort</td><td><code>${ROUTERPW}</code></td></tr></table>
+ <p class="lab-note">Der Router ist neu und noch nicht eingerichtet.</p>`;
+ dc.append(brief,kleber);docs.append(dc);root.append(docs);
+
+ /* ----- Topologie ----- */
+ const W=1000,Hh=345,svgEl=sv('svg',{viewBox:`0 0 ${W} ${Hh}`,class:'n-svg',role:'img','aria-label':'Heimnetz, Internet und Server'});
+ const N={me:[125,90],b:[125,245],router:[270,168],isp:[455,168],bb:[585,95],rz:[715,168],ext:[585,270],web:[900,95],dns:[900,272]};
+ svgEl.append(sv('rect',{x:18,y:22,width:330,height:292,rx:14,fill:'none',stroke:'#9fb0bf','stroke-dasharray':'6 5'}),sv('text',{x:30,y:42,'font-size':13,fill:'#51626f'},'Heimnetz (privat, 192.168.178.x)'));
+ svgEl.append(sv('path',{d:'M405 230 C370 230 365 175 405 165 C400 110 470 95 500 120 C520 60 640 55 660 105 C720 85 790 120 765 170 C800 190 785 245 740 245 C730 300 620 315 600 280 C560 315 455 305 450 270 C410 280 395 245 405 230 Z',fill:'#eef3f8',stroke:'#c4d2df'}),sv('text',{x:470,y:118,'font-size':13,fill:'#51626f'},'Internet'));
+ svgEl.append(sv('text',{x:850,y:42,'font-size':13,fill:'#51626f'},'Server'));
+ const E={},edges=[['me','router',true],['b','router',true],['router','isp'],['isp','bb'],['bb','rz'],['rz','web'],['isp','dns'],['bb','ext']];
+ for(const[a,b,wl]of edges){const l=sv('line',{x1:N[a][0],y1:N[a][1],x2:N[b][0],y2:N[b][1],stroke:'#9aa9b6','stroke-width':2.5,'stroke-dasharray':wl?'5 5':'none'});E[a+'-'+b]=E[b+'-'+a]=l;svgEl.append(l)}
+ const lab={};
+ function icon(id,kind,title){const[x,y]=N[id],g=sv('g',{});
+  if(kind==='laptop'){g.append(sv('rect',{x:x-26,y:y-22,width:52,height:34,rx:3,fill:'#fff',stroke:'#33475b','stroke-width':2}),sv('rect',{x:x-21,y:y-17,width:42,height:24,fill:'#dbe9f7'}),sv('path',{d:`M${x-34} ${y+12} h68 l-6 8 h-56 z`,fill:'#33475b'}))}
+  else if(kind==='pc'){g.append(sv('rect',{x:x-28,y:y-24,width:56,height:38,rx:3,fill:'#fff',stroke:'#33475b','stroke-width':2}),sv('rect',{x:x-23,y:y-19,width:46,height:28,fill:'#e4efe4'}),sv('rect',{x:x-4,y:y+14,width:8,height:8,fill:'#33475b'}),sv('rect',{x:x-16,y:y+22,width:32,height:4,fill:'#33475b'}))}
+  else if(kind==='router'){g.append(sv('rect',{x:x-32,y:y-12,width:64,height:26,rx:6,fill:'#fff',stroke:'#33475b','stroke-width':2}),sv('line',{x1:x-20,y1:y-12,x2:x-26,y2:y-30,stroke:'#33475b','stroke-width':2}),sv('line',{x1:x+20,y1:y-12,x2:x+26,y2:y-30,stroke:'#33475b','stroke-width':2}));for(let i=0;i<4;i++)g.append(sv('circle',{cx:x-18+i*12,cy:y+1,r:3,fill:i<2?'#2e9e63':'#c4d2df'}))}
+  else if(kind==='hop'){g.append(sv('circle',{cx:x,cy:y,r:17,fill:'#fff',stroke:'#33475b','stroke-width':2}),sv('path',{d:`M${x-8} ${y-4} h16 m-5 -5 l5 5 l-5 5 M${x+8} ${y+5} h-16 m5 -5 l-5 5 l5 5`,stroke:'#33475b','stroke-width':1.6,fill:'none'}))}
+  else if(kind==='server'){for(let i=0;i<3;i++){g.append(sv('rect',{x:x-26,y:y-26+i*17,width:52,height:14,rx:3,fill:'#fff',stroke:'#33475b','stroke-width':2}),sv('circle',{cx:x+16,cy:y-19+i*17,r:2.5,fill:'#2e9e63'}))}}
+  const up=id==='bb';g.append(sv('text',{x,y:up?y-38:y+(kind==='server'?40:kind==='hop'?32:38),'text-anchor':'middle','font-size':12.5,'font-weight':700,fill:'#1f2d3a',stroke:'#fbfcfd','stroke-width':5,'paint-order':'stroke'},title));
+  const t=sv('text',{x,y:up?y-24:y+(kind==='server'?55:kind==='hop'?46:53),'text-anchor':'middle','font-size':11.5,fill:'#51626f','font-family':'ui-monospace,Consolas,monospace',stroke:'#fbfcfd','stroke-width':5,'paint-order':'stroke'},'');g.append(t);lab[id]=t;svgEl.append(g)}
+ icon('me','laptop','Mein Laptop');icon('b','pc','Rechner von Sam');icon('router','router','Router');icon('isp','hop','Router Anbieter');icon('bb','hop','Backbone-Router');icon('rz','hop','Router Rechenzentrum');icon('ext','pc','Rechner irgendwo');
+ icon('web','server','www.fetchncatch.example');icon('dns','server','DNS-Server Anbieter');
+ const routerWan=sv('text',{x:N.router[0],y:N.router[1]+67,'text-anchor':'middle','font-size':11.5,fill:'#51626f','font-family':'ui-monospace,Consolas,monospace'},'');svgEl.append(routerWan);
+ const dot=sv('circle',{r:6,fill:'#2465a2',opacity:0});svgEl.append(dot);
+ function drawNet(){lab.me.textContent=dev.me.wlan?(dev.me.ip||'–'):'nicht im WLAN';lab.b.textContent=dev.b.wlan?(dev.b.ip||'–')+(dev.b.web?' · Web an':''):'nicht im WLAN';
+  lab.router.textContent='innen 192.168.178.1';routerWan.textContent='außen '+(wanUp()?WAN:'offline');lab.isp.textContent=HOP.isp;lab.bb.textContent=HOP.bb;lab.rz.textContent=HOP.rz;lab.web.textContent=WEB;lab.dns.textContent=DNS_PROV;lab.ext.textContent='im Internet';
+  E['me-router'].setAttribute('stroke',dev.me.wlan?'#2e9e63':'#c4ccd3');E['b-router'].setAttribute('stroke',dev.b.wlan?'#2e9e63':'#c4ccd3');E['router-isp'].setAttribute('stroke',wanUp()?'#2e9e63':'#c4ccd3')}
+ let animToken=0;
+ function animate(path,okUntil){/* path: Knoten; okUntil: Index des letzten erreichten Knotens */const tok=++animToken;for(const l of Object.values(E))l.setAttribute('stroke-width',2.5);drawNet();
+  const segs=[];for(let i=0;i<path.length-1;i++)segs.push([path[i],path[i+1]]);let i=0;dot.setAttribute('opacity',1);
+  function step(){if(tok!==animToken)return;if(i>=segs.length){dot.setAttribute('opacity',0);return}const[a,b]=segs[i],fail=i>=okUntil,l=E[a+'-'+b];l.setAttribute('stroke',fail?'#c0392b':'#2465a2');l.setAttribute('stroke-width',4.5);
+   const[x1,y1]=N[a],[x2,y2]=fail?[(N[a][0]+N[b][0])/2,(N[a][1]+N[b][1])/2]:N[b],t0=performance.now();dot.setAttribute('fill',fail?'#c0392b':'#2465a2');
+   (function mv(t){if(tok!==animToken)return;const p=Math.min(1,(t-t0)/260);dot.setAttribute('cx',x1+(x2-x1)*p);dot.setAttribute('cy',y1+(y2-y1)*p);if(p<1)requestAnimationFrame(mv);else{if(fail){setTimeout(()=>dot.setAttribute('opacity',0),400);return}i++;step()}})(t0)}
+  step()}
+ root.append(svgEl);
+
+ /* ----- Netzlogik ----- */
+ const route={me:['me','router'],b:['b','router']};
+ function pathTo(d,ip){const base=route[d];if(ip==='192.168.178.1'||ip===WAN)return base;if(ip===dev.me.ip&&d==='b')return['b','router','me'];if(ip===dev.b.ip&&d==='me')return['me','router','b'];
+  if(ip===WEB)return[...base,'isp','bb','rz','web'];if(ip===DNS_PROV)return[...base,'isp','dns'];return[...base,'isp','bb']}
+ /* liefert {ok, reached (Index), why} */
+ function reach(d,ip){const D=dev[d],p=pathTo(d,ip);if(!D.wlan)return{ok:false,p:[d],n:0,why:'kein Netz'};if(!hasIp(D))return{ok:false,p,n:0,why:'keine gültige IP-Adresse (DHCP?)'};
+  if(ip==='192.168.178.1'||ip===WAN)return{ok:true,p,n:p.length};
+  if(ip.startsWith('192.168.178.')){const other=Object.values(dev).find(x=>x.ip===ip&&hasIp(x));return other?{ok:true,p,n:p.length}:{ok:false,p,n:1,why:'kein Gerät mit dieser Adresse'}}
+  if(!wanUp())return{ok:false,p,n:1,why:'Router hat keine Internetverbindung'};
+  if(ip===WEB||ip===DNS_PROV||ip==='9.9.9.9')return{ok:true,p,n:p.length};
+  return{ok:false,p,n:p.length-1,why:'niemand antwortet unter dieser Adresse'}}
+ function resolve(d,name){if(/^\d+\.\d+\.\d+\.\d+$/.test(name))return{ok:true,ip:name};const srv=dnsSrv(),r=reach(d,srv||'0.0.0.0');
+  if(!hasIp(dev[d]))return{ok:false,err:'noip'};if(!srv||!(srv===DNS_PROV||srv==='9.9.9.9'))return{ok:false,err:'baddns',srv};if(!r.ok)return{ok:false,err:'nointernet',srv};
+  const ip=NAMES[name.toLowerCase()];return ip?{ok:true,ip,srv}:{ok:false,err:'nx',srv}}
+
+ /* ----- Geräte-Spalten ----- */
+ const cols=H('div','n-cols');root.append(cols);const T={},BR={};
+ for(const d of['me','b']){const box=H('div','n-box');box.append(H('h4','',d==='me'?'Mein Laptop':'Rechner von Sam (Mitbewohnerin)'));
+  const chips=d==='me'?['help','ipconfig','wlan list','wlan connect '+WLAN+' ','ping 192.168.178.1','ping '+WEB,'nslookup www.fetchncatch.example','traceroute www.fetchncatch.example','browser http://192.168.178.1','browser www.fetchncatch.example']
+   :['help','ipconfig','wlan connect '+WLAN+' ','server start','ping 192.168.178.23','traceroute '+WEB,'browser www.fetchncatch.example'];
+  T[d]=terminal(box,d==='me'?'ich@laptop:~$':'sam@pc:~$',(c,t)=>cmd(d,c,t),chips);
+  const win=H('div','n-win');win.style.marginTop='10px';const bar=H('div','n-winbar'),addr=H('input');addr.value='';addr.placeholder='Adresse eingeben';const go=act('Öffnen',()=>openUrl(d,addr.value));
+  addr.addEventListener('keydown',e=>{if(e.key==='Enter')openUrl(d,addr.value)});bar.append(H('span','','🌐'),addr,go);const body=H('div','n-winbody');body.append(H('p','lab-note','Browser: noch keine Seite geöffnet.'));win.append(bar,body);box.append(H('h4','','Browser'),win);BR[d]={addr,body};cols.append(box)}
+ T.me.print('Willkommen. Tippen Sie help für alle Befehle.','dim');T.b.print('Sams Rechner. Tippen Sie help.','dim');
+
+ const HELP=`Befehle:
+  ipconfig                      eigene IP-Adresse, Gateway, DNS-Server
+  wlan list                     WLANs in der Nähe
+  wlan connect <Name> <Schlüssel>   mit WLAN verbinden
+  wlan disconnect               WLAN trennen
+  ping <Adresse oder Name>      Ist ein Gerät erreichbar?
+  nslookup <Name>               Name per DNS in IP-Adresse übersetzen
+  traceroute <Adresse oder Name>  Über welche Router geht der Weg?
+  browser <URL>                 Seite im Browser öffnen
+  clear                         Terminal leeren`+'';
+ function cmd(d,c,t){const D=dev[d],a=c.split(/\s+/),k=(a[0]||'').toLowerCase();
+  if(k==='help'){t.print(HELP+(d==='b'?'\n  server start | server stop     Webserver auf diesem Rechner (Port 80)':''),'dim');return}
+  if(k==='clear'){t.clear();return}
+  if(k==='ipconfig'||k==='ip'){if(!D.wlan){t.print('WLAN: nicht verbunden','err');return}t.print(`WLAN:          ${WLAN}\nIP-Adresse:    ${D.ip}\nSubnetzmaske:  255.255.255.0\nGateway:       ${hasIp(D)?'192.168.178.1':'–'}\nDNS-Server:    ${hasIp(D)?'192.168.178.1 (Router fragt weiter bei '+(dnsSrv()||'–')+')':'–'}`);
+   if(!hasIp(D))t.print('Hinweis: 169.254.x.x vergibt sich ein Gerät selbst, wenn kein DHCP-Server antwortet.','err');return}
+  if(k==='wlan'){const sub=(a[1]||'').toLowerCase();
+   if(sub==='list'){t.print(`${WLAN}        Signal ████▁  WPA2\nFRITZ!Nachbar     Signal ██▁▁▁  WPA2\nCafe-Gast         Signal █▁▁▁▁  offen`);return}
+   if(sub==='disconnect'){D.wlan=false;D.ip=null;t.print('WLAN getrennt.');drawNet();return}
+   if(sub==='connect'){const name=a[2]||'',key=a.slice(3).join(' ').replace(/\s+/g,'');if(name!==WLAN){t.print('WLAN „'+name+'“ nicht gefunden. Tipp: wlan list','err');return}
+    if(key!==WKEY.replace(/\s+/g,'')){t.print('Verbindung fehlgeschlagen: falscher WLAN-Schlüssel (steht auf dem Aufkleber).','err');return}
+    D.wlan=true;t.print('Verbunden mit '+WLAN+'.','ok');t.print('DHCP: Wer gibt mir eine IP-Adresse? (Broadcast an alle)','dim');
+    if(ST.dhcp){D.ip=D.lease;t.print('Router antwortet: IP '+D.ip+', Gateway 192.168.178.1, DNS 192.168.178.1','ok')}else{D.ip='169.254.'+(d==='me'?'17.4':'88.2');t.print('Keine Antwort. Selbst vergebene Adresse: '+D.ip,'err')}
+    animate(route[d],ST.dhcp?2:0);drawNet();return}
+   t.print('wlan list | wlan connect <Name> <Schlüssel> | wlan disconnect','dim');return}
+  if(k==='ping'){const tgt=a[1];if(!tgt){t.print('ping <Adresse oder Name>','dim');return}const r0=resolve(d,tgt);if(!r0.ok){dnsFail(t,tgt,r0);return}
+   const r=reach(d,r0.ip);if(r.ok){t.print(`PING ${tgt}${tgt!==r0.ip?' ('+r0.ip+')':''}\n4 Pakete gesendet, 4 empfangen, 0 % Verlust, Zeit ${r0.ip.startsWith('192.168')?'3':'18'} ms`,'ok')}else{t.print(`PING ${r0.ip}\n4 Pakete gesendet, 0 empfangen, 100 % Verlust (${r.why})`,'err')}animate(r.p,r.ok?r.p.length:r.n);return}
+  if(k==='nslookup'){const n=a[1];if(!n){t.print('nslookup <Name>','dim');return}const r=resolve(d,n);if(r.ok){t.print(`Server:  ${r.srv}\nName:    ${n}\nAddress: ${r.ip}`,'ok');animate([...route[d],'isp','dns'],5)}else dnsFail(t,n,r);return}
+  if(k==='traceroute'||k==='tracert'){const tgt=a[1];if(!tgt){t.print('traceroute <Adresse oder Name>','dim');return}const r0=resolve(d,tgt);if(!r0.ok){dnsFail(t,tgt,r0);return}const r=reach(d,r0.ip);
+   t.print('traceroute zu '+tgt+(tgt!==r0.ip?' ('+r0.ip+')':'')+', max. 30 Hops');const names={router:'Router (Heimnetz)',isp:'Router Anbieter',bb:'Backbone-Router',rz:'Router Rechenzentrum',web:'www.fetchncatch.example',dns:'DNS-Server Anbieter',me:'Mein Laptop',b:'Rechner von Sam'},ms=[2,9,14,17,18];
+   let n=0;for(let i=1;i<r.p.length;i++){const id=r.p[i];if(i<=r.n){n++;t.print(` ${n}  ${id==='me'?dev.me.ip:id==='b'?dev.b.ip:HOP[id]}  ${names[id]}  ${ms[Math.min(i-1,4)]} ms`)}}
+   if(!r.ok){t.print(` ${n+1}  * * *   (keine Antwort: ${r.why})`,'err')}else t.print('Ziel erreicht.','ok');animate(r.p,r.ok?r.p.length:r.n);return}
+  if(k==='browser'){openUrl(d,a.slice(1).join(' '));BR[d].addr.value=a.slice(1).join(' ');t.print('Browser geöffnet.','dim');return}
+  if(k==='server'&&d==='b'){const on=(a[1]||'')==='start';D.web=on;t.print(on?'Webserver läuft auf Port 80. Seite: „Sams Fotoblog“':'Webserver gestoppt.',on?'ok':'');drawNet();return}
+  t.print('Befehl nicht gefunden: '+k+'. Tippen Sie help.','err')}
+ function dnsFail(t,n,r){if(r.err==='noip')t.print('Keine Netzwerkverbindung (keine gültige IP-Adresse).','err');else if(r.err==='baddns')t.print(`DNS-Server ${r.srv||'(keiner)'} antwortet nicht. Name ${n} kann nicht aufgelöst werden.`,'err');else if(r.err==='nointernet')t.print(`DNS-Anfrage für ${n} ohne Antwort: Der Router hat keine Internetverbindung.`,'err');else t.print(`DNS: Den Namen ${n} gibt es nicht (NXDOMAIN).`,'err')}
+
+ /* ----- Browser ----- */
+ function openUrl(d,raw){const body=BR[d].body,D=dev[d];raw=(raw||'').trim();if(!raw)return;BR[d].addr.value=raw;const host=raw.replace(/^https?:\/\//i,'').split(/[/:?#]/)[0].toLowerCase();body.replaceChildren();
+  if(!D.wlan||!hasIp(D)){body.append(chromeFehler('Keine Internetverbindung',D.wlan?'Ihr Gerät hat keine gültige IP-Adresse vom Router bekommen.':'Ihr Gerät ist mit keinem Netzwerk verbunden.','ERR_INTERNET_DISCONNECTED'));return}
+  const r0=resolve(d,host);if(!r0.ok){if(r0.err==='nx')body.append(chromeFehler('Diese Website ist nicht erreichbar','Die IP-Adresse des Servers von '+host+' wurde nicht gefunden.','DNS_PROBE_FINISHED_NXDOMAIN'));else if(r0.err==='nointernet')body.append(chromeFehler('Keine Internetverbindung','Der Router ist mit dem Heimnetz verbunden, aber nicht mit dem Internet.','DNS_PROBE_FINISHED_NO_INTERNET'));else body.append(chromeFehler('Diese Website ist nicht erreichbar','Der DNS-Server '+(r0.srv||'')+' antwortet nicht.','ERR_NAME_NOT_RESOLVED'));animate([...route[d],'isp'],r0.err==='nointernet'?1:2);return}
+  const ip=r0.ip,r=reach(d,ip);animate(r.p,r.ok?r.p.length:r.n);
+  if(ip==='192.168.178.1'){routerUi(d,body);return}
+  if(!r.ok){body.append(chromeFehler('Diese Website ist nicht erreichbar',host+' hat zu lange gebraucht, um zu antworten.','ERR_CONNECTION_TIMED_OUT'));return}
+  if(ip===dev.b.ip){if(dev.b.web){sam(body)}else body.append(chromeFehler('Diese Website ist nicht erreichbar',host+' hat die Verbindung abgelehnt. Auf dem Gerät läuft kein Webserver.','ERR_CONNECTION_REFUSED'));return}
+  if(ip===WAN){body.append(chromeFehler('Diese Website ist nicht erreichbar',host+' hat die Verbindung abgelehnt.','ERR_CONNECTION_REFUSED'));return}
+  if(ip===WEB){const p=H('div','');p.style.cssText='background:#111;color:#f2f2f2;padding:12px;border-radius:6px';const h=H('h3','','fetch\'n\'catch');h.style.margin='0 0 8px';p.append(h,bandBild(300),H('p','','Nächstes Konzert: 22.01.2027, Pumpwerk Nord, Stuttgart'));body.append(p);return}
+  body.append(chromeFehler('Diese Website ist nicht erreichbar',host+' hat die Verbindung abgelehnt.','ERR_CONNECTION_REFUSED'))}
+ function sam(body){const p=H('div','n-page');p.append(H('h3','','Sams Fotoblog'),bandBild(220),H('p','','Läuft auf Sams Rechner im Heimnetz.'));body.append(p)}
+ function routerUi(d,body){const w=H('div','');w.style.cssText='font-family:system-ui;font-size:13.5px';
+  if(!ST.rtLogin[d]){w.append(H('h3','','Router · Anmeldung'));const pw=H('input');pw.type='password';pw.placeholder='Gerätekennwort (Aufkleber)';pw.style.cssText='padding:6px;border:1px solid #c9d2da;border-radius:5px;margin-right:6px';const msg=H('p','');
+   const b=act('Anmelden',()=>{if(pw.value===ROUTERPW){ST.rtLogin[d]=true;routerUi(d,body)}else{msg.className='n-bad';msg.textContent='Kennwort falsch.'}},true);pw.addEventListener('keydown',e=>{if(e.key==='Enter')b.click()});w.append(pw,b,msg);body.replaceChildren(w);return}
+  w.append(H('h3','','Router · Übersicht'));const status=H('p','',wanUp()?'Internet: verbunden, öffentliche IP '+WAN:'Internet: nicht verbunden');status.className=wanUp()?'n-ok':'n-bad';w.append(status);
+  const f=H('div','n-form');const L=(t,el)=>{const l=H('label','',t);l.append(el);f.append(l);return el};
+  const u=L('Internet-Benutzername',H('input'));u.value=ST.isp.user;u.style.width='220px';const p=L('Internet-Kennwort',H('input'));p.type='password';p.value=ST.isp.pass;
+  w.append(H('h4','','Internetzugang'),f);
+  const f2=H('div','n-form');const dh=H('input');dh.type='checkbox';dh.checked=ST.dhcp;const l2=H('label','');l2.style.flexDirection='row';l2.append(dh,document.createTextNode(' DHCP-Server: IP-Adressen automatisch vergeben'));f2.append(l2);w.append(H('h4','','Heimnetz'),f2);
+  const f3=H('div','n-form');const dm=H('select');dm.append(new Option('automatisch vom Anbieter','auto'),new Option('manuell','man'));dm.value=ST.dnsMode==='auto'?'auto':'man';const dip=H('input');dip.value=ST.dnsIp;dip.placeholder='z. B. 9.9.9.9';
+  const la=H('label','','DNS-Server');la.append(dm);const lb=H('label','','DNS-Server (manuell)');lb.append(dip);f3.append(la,lb);w.append(H('h4','','DNS'),f3);
+  const f4=H('div','n-form');const fw=H('input');fw.type='checkbox';fw.checked=ST.fwd;const l4=H('label','');l4.style.flexDirection='row';l4.append(fw,document.createTextNode(' Portfreigabe: Anfragen von außen an Port 80 weiterleiten an 192.168.178.31 (Rechner von Sam)'));f4.append(l4);w.append(H('h4','','Freigaben'),f4);
+  const devs=Object.values(dev).filter(x=>hasIp(x)).map(x=>x.name+' · '+x.ip).join('\n')||'keine';w.append(H('h4','','Verbundene Geräte'),code(devs));
+  const msg=H('p','');w.append(act('Übernehmen',()=>{ST.isp.user=u.value.trim();ST.isp.pass=p.value;ST.dhcp=dh.checked;ST.dnsMode=dm.value==='auto'?'auto':'man';ST.dnsIp=dip.value;ST.fwd=fw.checked;drawNet();routerUi(d,body);
+   const m=body.querySelector('h3');const info=H('p','n-ok','Gespeichert.'+(!ST.dhcp?' Hinweis: Geräte behalten ihre Adresse bis zur nächsten Verbindung.':''));m.after(info)},true),msg);body.replaceChildren(w)}
+
+ /* ----- Von außen ----- */
+ const outside=H('div','n-box');outside.append(H('h4','','Von außen: Ein Rechner irgendwo im Internet ruft Ihre öffentliche Adresse auf'));const ores=H('div');
+ outside.append(strip(act('http://'+WAN+' aufrufen',()=>{ores.replaceChildren();const p=['ext','bb','isp','router','b'];
+  if(!wanUp()){ores.append(chromeFehler('Nicht erreichbar','Unter dieser Adresse antwortet niemand: Ihr Router ist offline.','ERR_CONNECTION_TIMED_OUT'));animate(p,2);return}
+  if(!ST.fwd){ores.append(chromeFehler('Nicht erreichbar','Der Router bekommt die Anfrage, aber kein Gerät im Heimnetz hat sie angefordert und es gibt keine Portfreigabe. Er verwirft sie. Das schützt Ihr Heimnetz.','ERR_CONNECTION_REFUSED'));animate(p,3);return}
+  if(!dev.b.web||!hasIp(dev.b)){ores.append(chromeFehler('Nicht erreichbar','Der Router leitet an 192.168.178.31 weiter, aber dort läuft kein Webserver.','ERR_CONNECTION_REFUSED'));animate(p,4);return}
+  animate(p,p.length);sam(ores);ores.append(H('p','lab-note','Jetzt ist Sams Rechner aus dem ganzen Internet erreichbar, mit allen Risiken.'))})),ores);
+ root.append(outside);
+
+ /* ----- Störfälle ----- */
+ const tr=H('div','n-box');tr.append(H('h4','','Störfälle üben'));const ttext=H('p','lab-note','Jeder Störfall richtet zuerst alles korrekt ein und baut dann einen Fehler ein. Finden Sie ihn mit den Befehlen und beheben Sie ihn.');tr.append(ttext);
+ const FALL={dhcp:['Laptop ohne Internet','„Mein Laptop hat seit dem Neustart kein Internet.“',()=>{ST.dhcp=false;reconnect()}],dns:['Namen gehen nicht','„Webseiten gehen nicht, aber ping '+WEB+' klappt.“',()=>{ST.dnsMode='man';ST.dnsIp='192.168.178.53'}],
+  isp:['Alles offline','„Seit dem Routertausch ist alles offline. Im Heimnetz klappt alles.“',()=>{ST.isp.pass='Sonne-Mond-24'}],fwd:['Fotoblog von außen','„Sams Fotoblog ist von außen nicht erreichbar.“',()=>{ST.fwd=false}]};
+ function setup(){ST.isp={...PROV};ST.dhcp=true;ST.dnsMode='auto';ST.dnsIp='';ST.fwd=true;for(const D of Object.values(dev)){D.wlan=true;D.ip=D.lease}dev.b.web=true}
+ function reconnect(){for(const D of Object.values(dev))if(D.wlan)D.ip=ST.dhcp?D.lease:'169.254.'+(D===dev.me?'17.4':'88.2')}
+ const row=H('div','lab-choices');for(const[k,[label,txt,fn]]of Object.entries(FALL)){row.append(act('Störfall: '+label,()=>{setup();fn();ttext.textContent='Störfall: '+txt;ttext.className='n-bad';T.me.print('--- Störfall geladen: '+txt,'dim');drawNet()}))}
+ row.append(act('Alles zurücksetzen (neuer Router)',()=>{reset();ttext.textContent='Zurückgesetzt. Der Router ist neu und nicht eingerichtet.';ttext.className='lab-note';T.me.clear();T.b.clear();for(const d of['me','b'])BR[d].body.replaceChildren(H('p','lab-note','Browser: noch keine Seite geöffnet.'));drawNet()}));
+ tr.append(row);root.append(tr);
+
+ root.append(helpBox('Begriffe: DHCP, DNS, NAT, Portfreigabe, traceroute',`<table>
+ <tr><th>Begriff</th><th>Was es tut</th><th>Wo Sie es sehen</th></tr>
+ <tr><td>IP-Adresse</td><td>Adresse eines Geräts im Netz. Im Heimnetz private Adressen (192.168.x.x), die es in Millionen Haushalten gibt.</td><td><code>ipconfig</code></td></tr>
+ <tr><td>DHCP</td><td>Der Router verteilt automatisch IP-Adresse, Gateway und DNS-Server an neue Geräte. Ohne DHCP vergibt sich ein Gerät selbst 169.254.x.x und kommt nicht weiter.</td><td><code>wlan connect</code>, <code>ipconfig</code></td></tr>
+ <tr><td>Gateway</td><td>Das Tor nach draußen: Alles, was nicht im Heimnetz liegt, geht an den Router.</td><td><code>ipconfig</code></td></tr>
+ <tr><td>NAT</td><td>Der Router ersetzt beim Weg ins Internet die private Absenderadresse durch seine öffentliche (${WAN}) und merkt sich, welches Gerät gefragt hat. Server sehen nur die öffentliche Adresse.</td><td><code>traceroute</code>, Router-Übersicht</td></tr>
+ <tr><td>DNS</td><td>Übersetzt Namen wie www.fetchncatch.example in IP-Adressen. Fällt DNS aus, gehen IP-Adressen noch, Namen nicht.</td><td><code>nslookup</code></td></tr>
+ <tr><td>Portfreigabe</td><td>Leitet Anfragen von außen an ein bestimmtes Gerät im Heimnetz weiter. Ohne Freigabe verwirft der Router unaufgeforderte Anfragen.</td><td>Router-Oberfläche, „Von außen“</td></tr>
+ <tr><td>traceroute</td><td>Zeigt jeden Router (Hop) auf dem Weg zum Ziel. Wo die Antworten aufhören, liegt meist das Problem.</td><td><code>traceroute</code></td></tr></table>
+ <p>Fehlersuche von innen nach außen: 1. WLAN verbunden? 2. Gültige IP (<code>ipconfig</code>)? 3. Router erreichbar (<code>ping 192.168.178.1</code>)? 4. Internet per IP (<code>ping ${WEB}</code>)? 5. DNS (<code>nslookup</code>)? 6. Webseite (<code>browser</code>)?</p>`));
+ drawNet();
+}
+
+/* ================= FTP / SFTP Upload ================= */
+function labFtp(root){
+ const HOST='sftp.hostwerk.example',IP='198.51.100.42';
+ const USERS={'kunde42':{pw:'Kiesel-Turm-58',home:'/'},'kunde42-blog':{pw:'Feder-Licht-23',home:'/htdocs/blog'}};
+ const SITES={'www.kunde42.example':'/htdocs','kunde42.example':'/htdocs','blog.kunde42.example':'/htdocs/blog'};
+ const IDX=`<!DOCTYPE html>
+<html lang="de">
+<head>
+  <title>Buchclub</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <h1>Buchtipps für Dezember</h1>
+  <img src="bilder/logo.jpg" alt="Logo des Buchclubs">
+  <a href="kontakt.html">Kontakt</a>
+</body>
+</html>`;
+ const LOCAL={type:'dir',kids:{
+  'buchclub':{type:'dir',kids:{'index.html':{type:'file',size:412,body:IDX},'kontakt.html':{type:'file',size:236,body:'<h1>Kontakt</h1>\n<p>buchclub@kunde42.example</p>'},
+   'css':{type:'dir',kids:{'style.css':{type:'file',size:88,body:'h1 { color: #7a2e2e; font-family: Georgia; }'}}},
+   'bilder':{type:'dir',kids:{'Logo.JPG':{type:'file',size:48213,body:'[Bilddatei]'}}},
+   'notizen.txt':{type:'file',size:120,body:'Kundenportal-Kennwort: Ahorn!Zug-19\nTODO: Impressum'}}},
+  'blog':{type:'dir',kids:{'index.html':{type:'file',size:310,body:'<h1>Blog</h1>\n<p>Neu im Dezember: drei Krimis aus Stuttgart.</p>'}}}}};
+ const clone=o=>JSON.parse(JSON.stringify(o));
+ let REMOTE;
+ function resetRemote(){REMOTE={type:'dir',kids:{'htdocs':{type:'dir',kids:{'index.html':{type:'file',size:520,body:'PLATZHALTER'},'blog':{type:'dir',kids:{}}}},
+  'logs':{type:'dir',kids:{'access.log':{type:'file',size:2048,body:'[Log]'}}},'backups':{type:'dir',kids:{}}}}}
+ resetRemote();
+ const get=(fs,path)=>{let n=fs;for(const p of path.split('/').filter(Boolean)){if(!n||n.type!=='dir'||!n.kids[p])return null;n=n.kids[p]}return n};
+ const join=(a,b)=>(a.replace(/\/$/,'')+'/'+b).replace(/\/+/g,'/');
+ const parent=p=>{const x=p.replace(/\/$/,'').split('/');x.pop();return x.join('/')||'/'};
+ const kb=n=>n<1024?n+' B':(n/1024).toFixed(1).replace('.',',')+' KB';
+ const sizeOf=n=>n.type==='file'?n.size:Object.values(n.kids).reduce((s,k)=>s+sizeOf(k),0);
+
+ /* ----- Briefing ----- */
+ const br=H('details','n-help');br.open=true;br.append(H('summary','','Ihre Unterlagen: Begrüßungsmail des Hosting-Anbieters'));
+ const L=H('div','n-letter');L.style.marginTop='8px';L.innerHTML=`<strong>HostWerk (fiktiv) · Willkommen! Ihr Webhosting „Starter“ ist eingerichtet.</strong>
+ <table class="n-doc">
+ <tr><th colspan="2">Vertrag</th></tr><tr><td>Kundennummer</td><td><code>104-7781</code></td></tr><tr><td>Domain</td><td><code>kunde42.example</code>, <code>www.kunde42.example</code></td></tr><tr><td>Subdomain</td><td><code>blog.kunde42.example</code></td></tr><tr><td>Server-IP</td><td><code>${IP}</code></td></tr><tr><td>PHP-Version</td><td>8.3</td></tr>
+ <tr><th colspan="2">Kundenportal</th></tr><tr><td>Adresse</td><td><code>https://portal.hostwerk.example</code></td></tr><tr><td>Benutzer / Kennwort</td><td><code>104-7781</code> / <code>Ahorn!Zug-19</code></td></tr>
+ <tr><th colspan="2">Webspace</th></tr><tr><td>Document Root www.kunde42.example</td><td><code>/htdocs</code></td></tr><tr><td>Document Root blog.kunde42.example</td><td><code>/htdocs/blog</code></td></tr>
+ <tr><th colspan="2">Dateiübertragung (SFTP, empfohlen)</th></tr><tr><td>Server</td><td><code>${HOST}</code></td></tr><tr><td>Port</td><td><code>22</code> (SFTP, verschlüsselt) · <code>21</code> (FTP, unverschlüsselt, nicht empfohlen)</td></tr>
+ <tr><td>Benutzer 1: Hauptzugang</td><td><code>kunde42</code> / Kennwort <code>Kiesel-Turm-58</code> · Startverzeichnis <code>/</code></td></tr>
+ <tr><td>Benutzer 2: Blog-Redaktion</td><td><code>kunde42-blog</code> / Kennwort <code>Feder-Licht-23</code> · Startverzeichnis <code>/htdocs/blog</code></td></tr>
+ <tr><th colspan="2">Datenbank (MySQL)</th></tr><tr><td>Host / Datenbank</td><td><code>db.hostwerk.example</code> / <code>kunde42_db</code></td></tr><tr><td>Benutzer / Kennwort</td><td><code>kunde42_db</code> / <code>Teer-Wolke-90</code></td></tr>
+ <tr><th colspan="2">E-Mail</th></tr><tr><td>Postfach</td><td><code>info@kunde42.example</code> / Kennwort <code>Moewe-Kai-11</code></td></tr><tr><td>Posteingang (IMAP)</td><td><code>imap.hostwerk.example</code>, Port 993, SSL</td></tr><tr><td>Postausgang (SMTP)</td><td><code>smtp.hostwerk.example</code>, Port 465, SSL</td></tr>
+ <tr><th colspan="2">DNS</th></tr><tr><td>Nameserver</td><td><code>ns1.hostwerk.example</code>, <code>ns2.hostwerk.example</code></td></tr></table>
+ <p class="lab-note">Startverzeichnis: der Ordner, in dem Sie nach der Anmeldung landen. Höher kommt dieser Benutzer nicht. Document Root: der Ordner, den der Webserver unter der Domain ausliefert.</p>`;
+ br.append(L);root.append(br);
+
+ /* ----- Verbindungsleiste ----- */
+ const client=H('div','n-box');client.append(H('h4','','SFTP-Programm (wie FileZilla oder Cyberduck)'));
+ const f=H('div','n-form');const inp=(t,v,w,type)=>{const l=H('label','',t),i=H('input');i.value=v;i.style.width=w;if(type)i.type=type;l.append(i);f.append(l);return i};
+ const iHost=inp('Server','', '200px'),iUser=inp('Benutzer','','150px'),iPw=inp('Kennwort','','150px','password'),iPort=inp('Port','22','60px');
+ const bCon=act('Verbinden',connect,true),bDis=act('Trennen',disconnect);f.append(bCon,bDis);client.append(f);
+ const log=H('div','n-log');client.append(log);
+ function say(t,c){const d=H('div',c||'',t);log.append(d);log.scrollTop=log.scrollHeight}
+ say('Nicht verbunden.');
+ let sess=null;/* {user, home, cwd} */
+ function connect(){log.replaceChildren();const h=iHost.value.trim().toLowerCase(),u=iUser.value.trim(),pw=iPw.value,port=iPort.value.trim();
+  say('Status: Verbinde mit '+(h||'?')+':'+port+' …');
+  if(h!==HOST&&h!==IP){say(h.startsWith('imap')||h.startsWith('smtp')?'Fehler: Verbindung abgelehnt. Das ist ein E-Mail-Server, kein Server für Dateien.':h.startsWith('db.')?'Fehler: Verbindung abgelehnt. Das ist der Datenbank-Server.':'Fehler: Server nicht gefunden.','err');return}
+  if(port!=='22'&&port!=='21'){say('Fehler: Zeitüberschreitung. An Port '+port+' antwortet kein Dateiserver.','err');return}
+  if(port==='21')say('Warnung: FTP ohne Verschlüsselung. Kennwort und Dateien gehen im Klartext durchs Netz.','err');else say('Status: Verschlüsselte Verbindung (SSH) aufgebaut.');
+  const U=USERS[u];if(!U||U.pw!==pw){say('Antwort: Anmeldung fehlgeschlagen (Benutzer oder Kennwort falsch).','err');if(pw==='Moewe-Kai-11'||pw==='Teer-Wolke-90'||pw==='Ahorn!Zug-19')say('Tipp: Dieses Kennwort gehört zu einem anderen Zugang aus der Mail.','err');return}
+  sess={user:u,home:U.home,cwd:U.home};say('Antwort: Anmeldung als '+u+' erfolgreich.','ok');say('Status: Verzeichnisinhalt von '+U.home+' gelesen.');selR.clear();drawR()}
+ function disconnect(){sess=null;say('Status: Verbindung getrennt.');drawR()}
+ root.append(client);
+
+ /* ----- Zwei Fenster ----- */
+ const cols=H('div','n-cols');client.append(cols);
+ const lp=H('div','');lp.append(H('h4','','Mein Rechner'));const lPath=H('div','n-path'),lList=H('div','n-list'),lPrev=H('pre','n-file');lPrev.style.cssText='max-height:150px;overflow:auto;margin-top:6px';
+ let lcwd='/buchclub';const selL=new Set();
+ const bUp=act('Ausgewählte hochladen →',upload,true);lp.append(lPath,lList,strip(bUp),H('div','lab-note','Klick wählt aus, Doppelklick öffnet. Klick auf eine Datei zeigt ihren Inhalt.'),lPrev);
+ const rp=H('div','');rp.append(H('h4','','Server'));const rPath=H('div','n-path'),rList=H('div','n-list');const selR=new Set();
+ const rename=H('input');rename.placeholder='neuer Name';rename.style.cssText='width:130px;padding:4px 6px;border:1px solid #c9d2da;border-radius:5px';
+ const mk=H('input');mk.placeholder='Ordnername';mk.style.cssText='width:110px;padding:4px 6px;border:1px solid #c9d2da;border-radius:5px';
+ const rTools=H('div','n-form');rTools.append(rename,act('Umbenennen',doRename),act('Löschen',doDelete),mk,act('Neuer Ordner',doMkdir));
+ rp.append(rPath,rList,rTools);cols.append(lp,rp);
+ const ICON=n=>n.type==='dir'?'📁':'📄';
+ function rowsFor(listEl,fs,cwd,sel,onOpen,canUp,onClickFile){listEl.replaceChildren();const node=get(fs,cwd);if(canUp){const up=H('div','n-row','📁 ..');up.ondblclick=()=>onOpen('..');listEl.append(up)}
+  const names=Object.keys(node.kids).sort((a,b)=>(node.kids[b].type==='dir')-(node.kids[a].type==='dir')||a.localeCompare(b));
+  for(const name of names){const n=node.kids[name],r=H('div','n-row'+(sel.has(name)?' sel':''));r.append(H('span','',ICON(n)+' '+name),H('span','sz',n.type==='file'?kb(n.size):''));
+   r.onclick=()=>{sel.has(name)?sel.delete(name):sel.add(name);r.classList.toggle('sel');if(n.type==='file'&&onClickFile)onClickFile(n,name)};r.ondblclick=()=>{if(n.type==='dir')onOpen(name)};listEl.append(r)}
+  if(!names.length)listEl.append(H('div','n-row','(leer)'))}
+ function drawL(){lPath.textContent='/Users/ich/Projekte'+(lcwd==='/'?'':lcwd);rowsFor(lList,LOCAL,lcwd,selL,n=>{lcwd=n==='..'?parent(lcwd):join(lcwd,n);selL.clear();drawL()},lcwd!=='/',(n,name)=>{lPrev.textContent=name+'\n\n'+n.body})}
+ function drawR(){if(!sess){rPath.textContent='nicht verbunden';rList.replaceChildren(H('div','n-row','Erst verbinden.'));return}rPath.textContent=sess.user+'@'+HOST+':'+sess.cwd;
+  rowsFor(rList,REMOTE,sess.cwd,selR,n=>{if(n==='..'){if(sess.cwd===sess.home){say('Fehler: Zugriff verweigert. '+sess.user+' darf nicht über '+sess.home+' hinaus.','err');return}sess.cwd=parent(sess.cwd)}else sess.cwd=join(sess.cwd,n);selR.clear();say('Status: Verzeichnis '+sess.cwd);drawR()},true)}
+ function upload(){if(!sess){say('Fehler: Nicht verbunden.','err');return}if(!selL.size){say('Bitte links Dateien oder Ordner auswählen.','err');return}const src=get(LOCAL,lcwd),dst=get(REMOTE,sess.cwd);
+  for(const name of selL){const n=clone(src.kids[name]);const ex=!!dst.kids[name];dst.kids[name]=n;say((n.type==='dir'?'Ordner übertragen: ':'Datei übertragen: ')+join(sess.cwd,name)+' ('+kb(sizeOf(n))+')'+(ex?' · überschrieben':''),'ok')}
+  selL.clear();drawL();drawR();flash(rList)}
+ function doRename(){if(!sess)return;if(selR.size!==1){say('Bitte genau eine Datei auf dem Server auswählen.','err');return}const old=[...selR][0],nn=rename.value.trim();if(!nn||nn.includes('/')){say('Bitte einen gültigen neuen Namen eingeben.','err');return}
+  const d=get(REMOTE,sess.cwd);d.kids[nn]=d.kids[old];delete d.kids[old];selR.clear();rename.value='';say('Umbenannt: '+old+' → '+nn,'ok');drawR()}
+ function doDelete(){if(!sess||!selR.size)return;const d=get(REMOTE,sess.cwd);for(const n of selR){delete d.kids[n];say('Gelöscht: '+join(sess.cwd,n))}selR.clear();drawR()}
+ function doMkdir(){if(!sess)return;const n=mk.value.trim();if(!n)return;get(REMOTE,sess.cwd).kids[n]={type:'dir',kids:{}};mk.value='';say('Ordner angelegt: '+join(sess.cwd,n),'ok');drawR()}
+
+ /* ----- Browser ----- */
+ const bw=H('div','n-box');bw.append(H('h4','','Browser'));const win=H('div','n-win'),bar=H('div','n-winbar'),addr=H('input');addr.value='http://www.kunde42.example/';
+ bar.append(H('span','','🌐'),addr,act('Öffnen',()=>openUrl(addr.value)));addr.addEventListener('keydown',e=>{if(e.key==='Enter')openUrl(addr.value)});const body=H('div','n-winbody');win.append(bar,body);
+ const pre=H('div','n-chips');for(const u of['http://www.kunde42.example/','http://www.kunde42.example/kontakt.html','http://www.kunde42.example/bilder/logo.jpg','http://blog.kunde42.example/','http://www.kunde42.example/notizen.txt']){const c=H('button','n-chip',u.replace('http://',''));c.type='button';c.onclick=()=>{addr.value=u;openUrl(u)};pre.append(c)}
+ const net=H('div');bw.append(pre,win,H('h4','','Netzwerk-Tab'),net);root.append(bw);
+ function fetchPath(host,path){const rootDir=SITES[host];if(!rootDir)return{status:0};let p=join(rootDir,decodeURIComponent(path||'/'));let n=get(REMOTE,p);if(n&&n.type==='dir'){p=join(p,'index.html');n=get(REMOTE,p)}return n&&n.type==='file'?{status:200,n,p}:{status:404,p}}
+ function openUrl(raw){let u;try{u=new URL(/^https?:/.test(raw)?raw:'http://'+raw)}catch{return}const host=u.hostname,reqs=[];body.replaceChildren();net.replaceChildren();
+  if(!SITES[host]){body.append(chromeFehler('Diese Website ist nicht erreichbar','Die IP-Adresse von '+host+' wurde nicht gefunden.','DNS_PROBE_FINISHED_NXDOMAIN'));return}
+  const r=fetchPath(host,u.pathname);reqs.push([u.pathname,r.status,r.p]);
+  if(r.status===404){const e=H('div','');e.style.fontFamily='Times New Roman,serif';e.append(H('h2','','Not Found'),H('p','','The requested URL was not found on this server.'),H('hr'),H('p','','Apache Server at '+host+' Port 80'));body.append(e)}
+  else if(r.n.body==='PLATZHALTER'){const p=H('div','n-page');p.append(H('h3','','Hier entsteht eine neue Website'),H('p','','Diese Domain wird von HostWerk bereitgestellt. Laden Sie Ihre Dateien in den Ordner /htdocs.'));body.append(p)}
+  else if(r.n.body==='[Bilddatei]'){body.append(bandBild(260))}
+  else if(r.p.endsWith('.html')){const base=r.p.slice(0,r.p.lastIndexOf('/')+1),page=H('div','n-page'),src=r.n.body;
+   const css=/href="([^"]+\.css)"/.exec(src),img=/<img src="([^"]+)" alt="([^"]*)"/.exec(src),h1=/<h1>([^<]*)<\/h1>/.exec(src),ps=[...src.matchAll(/<p>([^<]*)<\/p>/g)],a=/<a href="([^"]+)">([^<]*)<\/a>/.exec(src);
+   const urlOf=x=>base.replace(SITES[host],'')+x;
+   let cssOk=false;if(css){const c=get(REMOTE,join(base,css[1]));cssOk=!!c;reqs.push([urlOf(css[1]),c?200:404])}
+   const h=H('h3','',h1?h1[1]:'');if(cssOk)h.style.color='#7a2e2e';else h.style.fontFamily='Times New Roman,serif';page.append(h);
+   if(img){const im=get(REMOTE,join(base,img[1]));reqs.push([urlOf(img[1]),im?200:404]);{const box=H('div','');box.style.margin='6px 0';box.append(im?bandBild(220):kaputtBild(img[2]));page.append(box)}}
+   for(const p of ps)page.append(H('p','',p[1]));if(a){const l=H('a','',a[2]);l.href='#';l.onclick=e=>{e.preventDefault();const nu='http://'+host+urlOf(a[1]);addr.value=nu;openUrl(nu)};page.append(l)}
+   body.append(page)}
+  else{const t=H('pre','n-file',r.n.body);body.append(t);if(/Kennwort/.test(r.n.body))body.append(H('p','n-bad','Diese Datei ist jetzt öffentlich. Alles in einem Document Root kann jeder abrufen.'))}
+  const tb=H('table','');tb.className='n-doc';tb.innerHTML='<tr><th>Request</th><th>Status</th></tr>';for(const[p,s]of reqs){const tr=H('tr');tr.append(H('td','', 'GET '+p),H('td',s===200?'n-ok':'n-bad',s===200?'200 OK':'404 Not Found'));tb.append(tr)}net.append(tb);
+  if(reqs.some(x=>x[1]===404)&&r.status===200)net.append(H('p','lab-note','Die Seite selbst kam an, eine eingebundene Datei nicht. Prüfen Sie Ordner und Schreibweise auf dem Server.'))}
+
+ root.append(helpBox('Fehlersuche und Begriffe',`<table>
+ <tr><td>FTP / SFTP</td><td>Protokolle zum Übertragen von Dateien. FTP schickt Kennwort und Daten unverschlüsselt. SFTP läuft über SSH und ist verschlüsselt.</td></tr>
+ <tr><td>Startverzeichnis</td><td>Der Ordner, in dem ein Benutzer nach der Anmeldung landet. Der Blog-Benutzer sieht nur <code>/htdocs/blog</code>.</td></tr>
+ <tr><td>Document Root</td><td>Der Ordner, den der Webserver unter einer Domain ausliefert. URL-Pfad + Document Root = Datei auf dem Server.</td></tr>
+ <tr><td>Groß- und Kleinschreibung</td><td>Linux-Server unterscheiden <code>Logo.JPG</code> und <code>logo.jpg</code>. Windows und macOS meist nicht, deshalb fällt der Fehler lokal oft nicht auf.</td></tr>
+ <tr><td>Jede Datei ein Request</td><td>HTML, CSS und jedes Bild werden einzeln angefragt. Der Netzwerk-Tab zeigt, welche Datei fehlt.</td></tr></table>
+ <p>Typische Fehler: falsches Kennwort aus der Mail genommen · in <code>/</code> statt <code>/htdocs</code> hochgeladen · Ordner statt Inhalt hochgeladen (dann liegt alles in <code>/htdocs/buchclub/</code>) · private Dateien wie <code>notizen.txt</code> mit hochgeladen.</p>`));
+ drawL();drawR();openUrl(addr.value);
+}
+
+/* ================= Git im Team ================= */
+function labGitTeam(root){
+ const BASE={titel:'Buchtipps',tipps:['Der Wal im Neckar (Roman)'],preis:'12 €',footer:'Buchclub Stuttgart',design:'hell'};
+ const ME_EDITS=[['Überschrift ändern','„Buchtipps“ → „Buchtipps für den Winter“',s=>{s.titel='Buchtipps für den Winter'}],
+  ['Tipp ergänzen','neuer Listenpunkt „Nebel über dem Neckar (Krimi)“',s=>{if(!s.tipps.includes('Nebel über dem Neckar (Krimi)'))s.tipps.push('Nebel über dem Neckar (Krimi)')}],
+  ['Preis anpassen','„12 €“ → „14 €“',s=>{s.preis='14 €'}],
+  ['Fehler einbauen','Tippfehler: Preis „0 €“',s=>{s.preis='0 €'}],
+  ['Dunkles Design','Hintergrund dunkel (für einen Branch)',s=>{s.design='dunkel'}]];
+ const KIM_EDITS=[['Footer ergänzen','Footer „Buchclub Stuttgart · Impressum“',s=>{s.footer='Buchclub Stuttgart · Impressum'}],['Tipp ergänzen','„Stille Verse (Lyrik)“',s=>{if(!s.tipps.includes('Stille Verse (Lyrik)'))s.tipps.push('Stille Verse (Lyrik)')}]];
+ const cp=o=>JSON.parse(JSON.stringify(o)),eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+ let C,me,kim,gh,flags,idn;
+ function reset(){idn=0;C={};const c0=mkc('Erste Version der Buchtipps',[],cp(BASE),'Kim');
+  gh={branches:{main:c0}};me={work:cp(BASE),staged:null,br:{main:c0},head:'main',known:{main:c0},lost:false};kim={work:cp(BASE),main:c0};flags={live:false,restore:false,errLive:false,reverted:false,pulled:false,both:false,branch:false,lost:false}}
+ function mkc(msg,parents,snap,who){const id=((0x1a2b3c+(++idn)*0x9e3779)%0xfffffff).toString(16).padStart(7,'0');C[id]={id,msg,parents,snap:cp(snap),who};return id}
+ const anc=id=>{const s=new Set(),q=[id];while(q.length){const x=q.pop();if(x&&!s.has(x)){s.add(x);q.push(...C[x].parents)}}return s};
+ function mbase(a,b){const A=anc(a);const q=[b],seen=new Set();while(q.length){const x=q.shift();if(A.has(x))return x;if(seen.has(x))continue;seen.add(x);q.push(...C[x].parents)}return null}
+ function merge3(base,a,b){const out={},conf=[];for(const k of Object.keys(base)){if(Array.isArray(base[k])){out[k]=[...a[k]];for(const x of b[k])if(!out[k].includes(x))out[k].push(x)}else if(eq(a[k],base[k]))out[k]=b[k];else if(eq(b[k],base[k])||eq(a[k],b[k]))out[k]=a[k];else{out[k]=a[k];conf.push(k)}}return{out,conf}}
+ reset();
+ const html=s=>`<body class="${s.design}">\n  <h1>${s.titel}</h1>\n  <ul>\n${s.tipps.map(t=>'    <li>'+t+'</li>').join('\n')}\n  </ul>\n  <p>Mitgliedsbeitrag: ${s.preis}</p>\n  <footer>${s.footer}</footer>\n</body>`;
+ const tip=()=>me.br[me.head];
+
+ /* ----- Aufbau ----- */
+ const top=H('div','n-cols3');top.style.gridTemplateColumns='minmax(0,1.7fr) minmax(0,1fr) minmax(0,1fr)';root.append(top);
+ const M=H('div','n-machine');M.append(H('h4','','💻 Mein Rechner'));const zr=H('div','n-cols3');zr.style.gap='8px';M.append(zr);
+ const Z={work:H('div','n-zone'),stage:H('div','n-zone'),repo:H('div','n-zone')};zr.append(Z.work,Z.stage,Z.repo);
+ const G=H('div','n-machine');G.style.borderColor='#6e5494';G.append(H('h4','','☁︎ GitHub (Remote „origin“)'));const gIn=H('div');G.append(gIn);
+ const K=H('div','n-machine');K.append(H('h4','','💻 Rechner von Kim'));const kIn=H('div');K.append(kIn);
+ top.append(M,G,K);
+ const flow=H('p','lab-note');flow.style.textAlign='center';root.append(flow);
+ const mid=H('div','n-cols3');mid.style.gridTemplateColumns='minmax(0,1.7fr) minmax(0,1fr) minmax(0,1fr)';root.append(mid);
+ const tbox=H('div','n-box');tbox.append(H('h4','','Terminal auf meinem Rechner'));
+ const ed=H('div','');ed.append(H('h5','','Editor: index.html bearbeiten'));const er=H('div','lab-choices');for(const[t,d,fn]of ME_EDITS){const b=act(t,()=>{if(me.lost)return;fn(me.work);T.print('(Editor) '+d+' · gespeichert','dim');draw('work','Datei im Arbeitsordner geändert')});b.title=d;er.append(b)}ed.append(er);tbox.append(ed);
+ const T=terminal(tbox,'ich@laptop:~/buchclub$',(c,t)=>run(c,t),['git status','git diff','git add index.html','git commit -m "Überschrift angepasst"','git push','git pull','git log --oneline','git restore index.html','git restore --staged index.html','git revert HEAD','git switch -c design','git switch main','git merge design','git branch','help']);
+ const kbox=H('div','n-box');kbox.append(H('h4','','Kim arbeitet auf ihrem Rechner'));const kr=H('div','lab-choices');
+ for(const[t,d,fn]of KIM_EDITS)kr.append(act('Kim: '+t,()=>{fn(kim.work);kimSay('Kim ändert: '+d);draw(null,'Kim hat ihre Datei geändert')}));
+ kr.append(act('Kim: git commit -am',()=>{if(eq(kim.work,C[kim.main].snap)){kimSay('nothing to commit');return}kim.main=mkc('Kim: '+(kim.work.footer!==C[kim.main].snap.footer?'Impressum im Footer':'Tipp ergänzt'),[kim.main],kim.work,'Kim');kimSay('Commit '+kim.main+' auf Kims Rechner');draw(null,'Kim hat lokal committed')}),
+  act('Kim: git push',()=>{if(gh.branches.main===kim.main){kimSay('Everything up-to-date');return}if(!anc(kim.main).has(gh.branches.main)){kimSay('rejected: erst git pull');return}gh.branches.main=kim.main;kimSay('Push: GitHub main → '+kim.main);draw('gh','Kim → GitHub: push')}),
+  act('Kim: git pull',()=>{const r=gh.branches.main;if(anc(kim.main).has(r)){kimSay('Already up to date.');return}if(anc(r).has(kim.main)){kim.main=r;kim.work=cp(C[r].snap);kimSay('Fast-forward auf '+r)}else{const m=merge3(C[mbase(kim.main,r)].snap,C[kim.main].snap,C[r].snap);kim.main=mkc('Kim: Merge',[kim.main,r],m.out,'Kim');kim.work=cp(m.out);kimSay('Merge-Commit '+kim.main)}draw(null,'GitHub → Kim: pull')}));
+ const klog=H('div','n-log');kbox.append(kr,klog);function kimSay(t){const d=H('div','',t);klog.append(d);klog.scrollTop=klog.scrollHeight}
+ const tasks=H('div','n-box');tasks.append(H('h4','','Aufgaben'));const todo=H('ul','n-todo');tasks.append(todo);
+ tasks.append(strip(act('Laptop geht verloren',()=>{flags.lost=true;me.lost=true;draw(null,'Laptop verloren: Nur was auf GitHub liegt, ist sicher.')}),act('Neu starten',()=>{reset();T.clear();klog.replaceChildren();draw(null,'Neu gestartet')})));
+ mid.append(tbox,kbox,tasks);
+ const TODO=[['live','Ändern Sie die Überschrift und bringen Sie die Änderung auf die Live-Seite'],['restore','Verwerfen Sie eine Änderung, die noch nicht committed ist'],['reverted','Veröffentlichen Sie den Preisfehler und nehmen Sie ihn mit revert zurück'],['both','Kim pusht den Footer. Bringen Sie Ihre und Kims Änderung zusammen auf GitHub'],['branch','Probieren Sie das dunkle Design in einem Branch, ohne die Live-Seite zu ändern'],['lost','Spielen Sie „Laptop geht verloren“ durch: Was ist weg?']];
+
+ /* ----- Darstellung ----- */
+ function commitsOf(id,max=6){const out=[];let x=id;while(x&&out.length<max){out.push(C[x]);x=C[x].parents[0]}return out}
+ function list(id,branches){const ul=H('ul','n-commits');for(const c of commitsOf(id)){const li=H('li','');const tags=Object.entries(branches).filter(([b,v])=>v===c.id).map(([b])=>b);li.append(H('span','',c.id+' '));for(const t of tags){li.append(H('span','n-tag',t))}li.append(document.createTextNode(c.msg+(c.parents.length>1?' (Merge)':'')));ul.append(li)}return ul}
+ function page(s){const p=H('div','n-page');if(s.design==='dunkel'){p.style.background='#222';p.style.color='#eee'}p.append(H('strong','',s.titel));const ul=H('ul');ul.style.margin='4px 0';for(const t of s.tipps)ul.append(H('li','',t));p.append(ul,H('div','','Mitgliedsbeitrag: '+s.preis));const fo=H('small','',s.footer);fo.style.opacity=.7;p.append(fo);return p}
+ function draw(hot,msg){
+  if(me.lost){for(const z of Object.values(Z))z.replaceChildren(H('p','n-bad','Laptop verloren.'));Z.work.append(H('p','lab-note','git clone https://github.com/… holt den Stand von GitHub auf einen neuen Rechner. Alles andere ist weg.'))}
+  else{const dirty=!eq(me.work,me.staged||C[tip()].snap);
+  Z.work.replaceChildren(H('h5','','1 · Arbeitsordner'),H('pre','n-file',html(me.work)),H('div','lab-note',dirty?'geändert, nicht vorgemerkt':'sauber'));
+  Z.stage.replaceChildren(H('h5','','2 · Staging'),me.staged?H('pre','n-file',html(me.staged)):H('p','lab-note','(leer)'),H('div','lab-note','git add legt hier ab'));
+  const ahead=[...anc(tip())].filter(x=>!(gh.branches[me.head]&&anc(gh.branches[me.head]).has(x))).length;
+  Z.repo.replaceChildren(H('h5','','3 · Lokales Repository'),H('div','lab-note','HEAD → '+me.head),list(tip(),me.br),H('div','lab-note',ahead?ahead+' Commit(s) noch nicht auf GitHub':'auf dem Stand von GitHub (soweit bekannt)'))}
+  gIn.replaceChildren(H('div','lab-note','Branches: '+Object.entries(gh.branches).map(([b,v])=>b+' → '+v).join(', ')),list(gh.branches.main,gh.branches),H('h5','','Live-Seite (GitHub Pages, main)'),page(C[gh.branches.main].snap));
+  kIn.replaceChildren(H('h5','','Arbeitsordner'),page(kim.work),H('h5','','Lokales Repository'),list(kim.main,{main:kim.main}));
+  const live=C[gh.branches.main].snap;if(live.titel!==BASE.titel)flags.live=true;if(live.preis==='0 €')flags.errLive=true;if(flags.errLive&&live.preis!=='0 €')flags.reverted=flags.reverted||Object.values(C).some(c=>c.msg.startsWith('Revert'));
+  if(live.footer!==BASE.footer&&live.titel!==BASE.titel)flags.both=true;if(me.br.design&&C[me.br.design].snap.design==='dunkel'&&live.design!=='dunkel')flags.branch=true;
+  todo.replaceChildren(...TODO.map(([k,t])=>H('li',flags[k]?'done':'',t)));
+  if(hot){flash(hot==='gh'?G:hot==='kim'?K:Z[hot])}flow.textContent=msg||''}
+
+ /* ----- Befehle ----- */
+ function run(c,t){if(me.lost){t.print('Kein Rechner mehr. Klicken Sie „Neu starten“.','err');return}
+  const m=c.match(/^git\s+(\S+)(.*)$/);if(c==='clear'){t.clear();return}if(c==='help'||!m){t.print('Befehle: git status, diff, add, commit -m "…", push, pull, log --oneline, restore, restore --staged, revert HEAD, switch, switch -c, merge, branch. Details: aufklappbare Hilfe unten.','dim');return}
+  const sub=m[1],rest=m[2].trim(),head=C[tip()].snap,dirty=!eq(me.work,me.staged||head);
+  if(sub==='status'){t.print('Auf Branch '+me.head);if(me.staged&&!eq(me.staged,head))t.print('Zum Commit vorgemerkt:\n  geändert: index.html','ok');if(dirty)t.print('Nicht vorgemerkte Änderungen:\n  geändert: index.html  (git add, oder git restore zum Verwerfen)','err');if(!dirty&&!me.staged)t.print('nichts zu committen, Arbeitsordner sauber');const ah=[...anc(tip())].filter(x=>!(me.known[me.head]&&anc(me.known[me.head]).has(x))).length;if(ah)t.print('Ihr Branch ist '+ah+' Commit(s) vor origin/'+me.head+'. (git push)');return}
+  if(sub==='diff'){const a=me.staged||head,b=me.work,ch=Object.keys(a).filter(k=>!eq(a[k],b[k]));if(!ch.length){t.print('(keine Unterschiede)');return}for(const k of ch){t.print('- '+k+': '+JSON.stringify(a[k]),'err');t.print('+ '+k+': '+JSON.stringify(b[k]),'ok')}return}
+  if(sub==='add'){if(!rest){t.print('Welche Datei? git add index.html','err');return}if(!dirty){t.print('(nichts zu tun)');return}me.staged=cp(me.work);t.print('index.html vorgemerkt.','ok');draw('stage','Arbeitsordner → Staging: add');return}
+  if(sub==='commit'){const mm=rest.match(/-m\s+["„](.+?)["“]$/);if(!mm){t.print('Bitte mit Nachricht: git commit -m "Was und warum"','err');return}if(!me.staged||eq(me.staged,head)){t.print('nichts zu committen. Erst git add.','err');return}
+   const id=mkc(mm[1],[tip()],me.staged,'ich');me.br[me.head]=id;me.staged=null;t.print('['+me.head+' '+id+'] '+mm[1],'ok');draw('repo','Staging → Lokales Repository: commit');return}
+  if(sub==='push'){const b=me.head,r=gh.branches[b];if(r===tip()){t.print('Everything up-to-date');return}if(r&&!anc(tip()).has(r)){t.print('! [rejected] '+b+' -> '+b+' (fetch first)\nGitHub hat Commits, die Sie nicht haben (z. B. von Kim). Erst git pull, dann git push.','err');draw('gh','Push abgelehnt');return}
+   gh.branches[b]=tip();me.known[b]=tip();t.print('To github.com:buchclub/website.git\n   '+(r||'(neu)')+'..'+tip()+'  '+b+' -> '+b,'ok');draw('gh','Lokales Repository → GitHub: push');return}
+  if(sub==='pull'){const b=me.head,r=gh.branches[b];if(!r){t.print('Auf GitHub gibt es keinen Branch '+b+'.','err');return}if(dirty||me.staged){t.print('Fehler: Ihre lokalen Änderungen würden überschrieben. Erst committen oder verwerfen.','err');return}
+   me.known[b]=r;if(anc(tip()).has(r)){t.print('Already up to date.');return}
+   if(anc(r).has(tip())){me.br[b]=r;me.work=cp(C[r].snap);t.print('Fast-forward '+r,'ok')}else{const mg=merge3(C[mbase(tip(),r)].snap,C[tip()].snap,C[r].snap);const id=mkc("Merge branch 'main' von GitHub",[tip(),r],mg.out,'ich');me.br[b]=id;me.work=cp(mg.out);
+    t.print('Merge made: '+id+' (Ihre und Kims Änderungen zusammengeführt)','ok');if(mg.conf.length)t.print('Konflikt in '+mg.conf.join(', ')+': Im echten Git müssten Sie das von Hand lösen. Hier gilt Ihre Version.','err')}
+   flags.pulled=true;draw('work','GitHub → Lokales Repository → Arbeitsordner: pull');return}
+  if(sub==='log'){for(const c of commitsOf(tip(),10))t.print(c.id+' '+c.msg+'  ('+c.who+')');return}
+  if(sub==='restore'){if(rest.includes('--staged')){if(!me.staged){t.print('(nichts vorgemerkt)');return}me.staged=null;t.print('Vormerkung aufgehoben. Die Änderung bleibt im Arbeitsordner.','ok');draw('stage','Staging geleert');return}
+   if(!dirty){t.print('(keine Änderung zum Verwerfen)');return}me.work=cp(me.staged||head);flags.restore=true;t.print('Änderung an index.html verworfen. Sie ist weg; Git hatte sie nie gespeichert.','ok');draw('work','Arbeitsordner auf letzten Stand zurückgesetzt: restore');return}
+  if(sub==='revert'){const c=C[tip()];if(!c.parents.length){t.print('Der erste Commit lässt sich hier nicht zurücknehmen.','err');return}if(dirty||me.staged){t.print('Bitte erst offene Änderungen committen oder verwerfen.','err');return}
+   const prev=C[c.parents[0]].snap,cur=c.snap,nu=cp(cur);for(const k of Object.keys(nu))if(!eq(cur[k],prev[k]))nu[k]=cp(prev[k]);const id=mkc('Revert "'+c.msg+'"',[tip()],nu,'ich');me.br[me.head]=id;me.work=cp(nu);
+   t.print('['+me.head+' '+id+'] Revert "'+c.msg+'"\nNeuer Commit, der '+c.id+' rückgängig macht. Danach: git push.','ok');draw('repo','Neuer Commit im lokalen Repository: revert');return}
+  if(sub==='branch'){for(const b of Object.keys(me.br))t.print((b===me.head?'* ':'  ')+b);return}
+  if(sub==='switch'){const mm=rest.match(/^(-c\s+)?(\S+)$/);if(!mm){t.print('git switch <branch> oder git switch -c <neuer-branch>','err');return}const nb=mm[2];
+   if(dirty||me.staged){t.print('Fehler: Ihre lokalen Änderungen würden überschrieben. Erst committen oder verwerfen.','err');return}
+   if(mm[1]){if(me.br[nb]){t.print('Branch '+nb+' existiert schon.','err');return}me.br[nb]=tip();me.head=nb;t.print("Zu neuem Branch '"+nb+"' gewechselt",'ok');draw('repo','Neuer Branch '+nb);return}
+   if(!me.br[nb]){t.print("Branch '"+nb+"' gibt es nicht. Neu anlegen: git switch -c "+nb,'err');return}me.head=nb;me.work=cp(C[tip()].snap);t.print("Zu Branch '"+nb+"' gewechselt. Der Arbeitsordner zeigt jetzt dessen Stand.",'ok');draw('work','Arbeitsordner zeigt Branch '+nb);return}
+  if(sub==='merge'){const b=rest;if(!me.br[b]||b===me.head){t.print('git merge <anderer-branch>','err');return}if(dirty||me.staged){t.print('Erst offene Änderungen committen oder verwerfen.','err');return}const o=me.br[b];
+   if(anc(tip()).has(o)){t.print('Already up to date.');return}if(anc(o).has(tip())){me.br[me.head]=o;me.work=cp(C[o].snap);t.print('Fast-forward: '+me.head+' zeigt jetzt auf '+o+'. Danach: git push.','ok')}
+   else{const mg=merge3(C[mbase(tip(),o)].snap,C[tip()].snap,C[o].snap);const id=mkc("Merge branch '"+b+"'",[tip(),o],mg.out,'ich');me.br[me.head]=id;me.work=cp(mg.out);t.print('Merge-Commit '+id,'ok')}draw('repo','Branch '+b+' in '+me.head+' zusammengeführt');return}
+  t.print('Unbekannter Git-Befehl: '+sub,'err')}
+
+ root.append(helpBox('Was macht welcher Befehl? (aufklappen)',`<table>
+ <tr><th>Befehl</th><th>Was passiert</th><th>Von → nach</th></tr>
+ <tr><td><code>git status</code></td><td>Zeigt, was geändert, vorgemerkt oder noch nicht gepusht ist. Ändert nichts.</td><td>–</td></tr>
+ <tr><td><code>git diff</code></td><td>Zeigt die Änderungen im Arbeitsordner gegenüber dem letzten Stand.</td><td>–</td></tr>
+ <tr><td><code>git add index.html</code></td><td>Merkt die Änderung für den nächsten Commit vor.</td><td>Arbeitsordner → Staging</td></tr>
+ <tr><td><code>git commit -m "…"</code></td><td>Speichert alles Vorgemerkte als neuen Stand mit Nachricht. Nur lokal.</td><td>Staging → Lokales Repository</td></tr>
+ <tr><td><code>git push</code></td><td>Überträgt Ihre Commits zu GitHub. Abgelehnt, wenn GitHub Commits hat, die Sie noch nicht haben.</td><td>Lokales Repository → GitHub</td></tr>
+ <tr><td><code>git pull</code></td><td>Holt neue Commits von GitHub und führt sie mit Ihren zusammen (Fast-forward oder Merge-Commit).</td><td>GitHub → Lokales Repository → Arbeitsordner</td></tr>
+ <tr><td><code>git log --oneline</code></td><td>Liste der Commits, neueste oben.</td><td>–</td></tr>
+ <tr><td><code>git restore index.html</code></td><td>Verwirft Änderungen im Arbeitsordner, die noch nicht committed sind. Nicht rückgängig zu machen.</td><td>Arbeitsordner ← letzter Stand</td></tr>
+ <tr><td><code>git restore --staged index.html</code></td><td>Hebt das Vormerken auf. Die Änderung bleibt im Arbeitsordner.</td><td>Staging → Arbeitsordner</td></tr>
+ <tr><td><code>git revert HEAD</code></td><td>Erzeugt einen <em>neuen</em> Commit, der den letzten Commit rückgängig macht. Die Geschichte bleibt erhalten; deshalb sicher auch für bereits gepushte Commits.</td><td>neuer Commit im lokalen Repository</td></tr>
+ <tr><td><code>git switch -c design</code></td><td>Legt einen neuen Branch an und wechselt dorthin. Ein Branch ist eine eigene Entwicklungslinie.</td><td>Lokales Repository</td></tr>
+ <tr><td><code>git switch main</code></td><td>Wechselt den Branch. Der Arbeitsordner zeigt danach dessen Stand.</td><td>Lokales Repository → Arbeitsordner</td></tr>
+ <tr><td><code>git merge design</code></td><td>Führt den Branch <code>design</code> in den aktuellen Branch zusammen.</td><td>Lokales Repository</td></tr></table>
+ <p>Modell: eine Datei, ein Remote. Kim arbeitet vereinfacht mit <code>commit -am</code> (add und commit in einem Schritt). Konflikte, bei denen beide dieselbe Stelle ändern, löst das Lab nicht auf.</p>`));
+ draw(null,'Start: Kim hat die erste Version auf GitHub gelegt. Ihr Rechner und Kims Rechner haben denselben Stand.');
+}
+
+/* ================= Passwort und Passkey ================= */
+function labPasskey(root){
+ const REAL='login.fetchncatch.example',FAKE='login-fetchncatch.example';
+ const enc=new TextEncoder(),hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+ const sha=async(t,alg='SHA-256')=>hex(await crypto.subtle.digest(alg,enc.encode(t)));
+ const rnd=n=>hex(crypto.getRandomValues(new Uint8Array(n)));
+ const DB={users:{}};/* email -> {salt, hash, publicKey, pubText} */
+ const KEYCHAIN={};/* domain -> {email, privateKey} */
+ let stolen=null;
+ const nav=H('div','lab-choices');root.append(nav);const stage=H('div','n-wrap');root.append(stage);
+ const STEPS=[['ziel','Worum geht es?'],['pw','1 · Passwort und Hash'],['phish','2 · Phishing'],['pk','3 · Passkey'],['vgl','4 · Vergleich und Leak-Check']];
+ let cur='ziel';function show(id){cur=id;nav.replaceChildren();for(const[k,t]of STEPS){const b=H('button','lab-tab',t);b.type='button';b.setAttribute('aria-pressed',String(k===id));b.onclick=()=>show(k);nav.append(b)}stage.replaceChildren();VIEWS[id]()}
+ const next=(id,t)=>act(t+' →',()=>show(id),true);
+ function serverTable(){const tb=H('table','');tb.className='n-doc';tb.innerHTML='<tr><th>E-Mail</th><th>Salt</th><th>Passwort-Hash</th><th>Passkey (öffentl. Schlüssel)</th></tr>';tb.style.tableLayout='fixed';tb.style.overflowWrap='anywhere';
+  for(const[m,u]of Object.entries(DB.users)){const tr=H('tr');tr.append(H('td','',m),H('td','',u.salt||'–'),H('td','',u.hash?u.hash.slice(0,24)+'…':'–'),H('td','',u.pubText?u.pubText.slice(0,24)+'…':'–'));tb.append(tr)}
+  if(!Object.keys(DB.users).length){const tr=H('tr');tr.append(H('td','','(noch keine Konten)'));tb.append(tr)}return tb}
+ function site(domain,inner){const w=H('div','n-win'),bar=H('div','n-winbar');const a=H('input');a.value='https://'+domain+'/';a.readOnly=true;bar.append(H('span','','🔒'),a);const b=H('div','n-winbody');b.append(H('strong','','fetch\'n\'catch Fanclub'),inner);w.append(bar,b);return w}
+ const VIEWS={
+ ziel(){stage.append(doc(`<h3>Worum geht es?</h3>
+ <p>Sie melden sich beim Fanclub von fetch'n'catch an. Dafür gibt es zwei Wege: ein <strong>Passwort</strong> oder einen <strong>Passkey</strong>. Das Lab zeigt in vier Schritten:</p>
+ <ol><li>Was der Server von Ihrem Passwort speichert, und warum das ein <strong>Hash</strong> ist und nicht das Passwort selbst.</li>
+ <li>Wie eine <strong>gefälschte Seite</strong> trotzdem an Ihr Passwort kommt.</li>
+ <li>Wie ein <strong>Passkey</strong> funktioniert, wo er gespeichert ist und warum die gefälschte Seite damit nichts bekommt.</li>
+ <li>Beide Wege im Vergleich, und wie man prüft, ob ein Passwort schon in einem Datenleck steckt.</li></ol>
+ <p>Alles läuft nur in Ihrem Browser. Die Hashes und Signaturen werden wirklich berechnet (Web Crypto API), es wird aber nichts gesendet. Verwenden Sie nur Fantasie-Passwörter.</p>`),next('pw','Los'))},
+
+ pw(){stage.append(doc(`<h3>1 · Passwort: Was speichert der Server?</h3>
+ <p><strong>Ziel:</strong> Der Server soll prüfen können, ob Ihr Passwort stimmt, ohne es selbst zu kennen. Sonst wären bei einem Datenleck alle Passwörter sofort lesbar.</p>
+ <p><strong>Lösung: ein Hash.</strong> Eine Hashfunktion macht aus einem Text eine Zeichenkette fester Länge. Gleiche Eingabe ergibt immer denselben Hash. Aus dem Hash lässt sich das Passwort nicht zurückrechnen. Eine winzige Änderung ergibt einen völlig anderen Hash.</p>
+ <p><strong>Salt:</strong> Vor dem Hashen hängt der Server eine zufällige Zeichenfolge an, für jedes Konto eine andere. Dann haben zwei Personen mit demselben Passwort verschiedene Hashes, und vorberechnete Tabellen nützen Angreifern nichts.</p>`));
+  const live=H('div','n-box');live.append(H('h4','','Ausprobieren: Hash live'));const li=H('input','lab-input');li.value='sommer2026';const lo=H('pre','n-file');const up=async()=>{lo.textContent='SHA-256("'+li.value+'") =\n'+await sha(li.value)};li.oninput=up;up();live.append(li,lo,H('p','lab-note','Ändern Sie ein einziges Zeichen und vergleichen Sie.'));stage.append(live);
+  const c=H('div','n-cols');const reg=H('div','n-box');reg.append(H('h4','','Registrieren auf '+REAL));const em=H('input','lab-input');em.value='fan@example.com';const pw=H('input','lab-input');pw.type='password';pw.placeholder='Fantasie-Passwort';const rmsg=H('div');
+  reg.append(em,pw,act('Konto anlegen',async()=>{if(!pw.value){rmsg.replaceChildren(H('p','n-bad','Bitte ein Passwort eingeben.'));return}const salt=rnd(4),hash=await sha(salt+pw.value);DB.users[em.value]={...(DB.users[em.value]||{}),salt,hash};
+   rmsg.replaceChildren(H('p','n-ok','Konto angelegt.'),H('pre','n-file',`Browser schickt (über HTTPS): email=${em.value}, passwort=••••\nServer erzeugt Salt:  ${salt}\nServer berechnet:     SHA-256(${salt} + Passwort)\nServer speichert:     ${salt} und ${hash.slice(0,32)}…\nDas Passwort selbst wird verworfen.`));db.replaceChildren(serverTable())},true),rmsg);
+  const lg=H('div','n-box');lg.append(H('h4','','Anmelden'));const lpw=H('input','lab-input');lpw.type='password';lpw.placeholder='Passwort';const lmsg=H('div');
+  lg.append(lpw,act('Anmelden',async()=>{const u=DB.users[em.value];if(!u||!u.hash){lmsg.replaceChildren(H('p','n-bad','Erst links ein Konto anlegen.'));return}const h=await sha(u.salt+lpw.value);lmsg.replaceChildren(H('pre','n-file','Server berechnet SHA-256(Salt + Eingabe) = '+h.slice(0,32)+'…\nGespeichert:                                 '+u.hash.slice(0,32)+'…'),H('p',h===u.hash?'n-ok':'n-bad',h===u.hash?'Gleich: Anmeldung erfolgreich.':'Verschieden: Anmeldung abgelehnt.'))}),lmsg);
+  c.append(reg,lg);stage.append(c);const dbb=H('div','n-box');dbb.append(H('h4','','Datenbank des Servers'));const db=H('div');db.append(serverTable());dbb.append(db);stage.append(dbb);
+  const leak=H('div','n-box');leak.append(H('h4','','Was passiert bei einem Datenleck?'),H('p','lab-note','Angreifer kopieren die Datenbank. Sie sehen nur Salt und Hash. Also raten sie: Sie hashen häufige Passwörter mit dem Salt und vergleichen.'));const lr=H('div');
+  leak.append(act('Angreifer probiert 10 häufige Passwörter',async()=>{const u=DB.users[em.value];if(!u||!u.hash){lr.replaceChildren(H('p','n-bad','Erst ein Konto anlegen.'));return}const list=['123456','passwort','hallo123','sommer2026','qwertz','fetchncatch','iloveyou','stuttgart','catch2026','000000'];let hit=null;
+   for(const p of list){if(await sha(u.salt+p)===u.hash){hit=p;break}}lr.replaceChildren(H('p',hit?'n-bad':'n-ok',hit?'Geknackt: Ihr Passwort ist „'+hit+'“. Es stand auf der Liste häufiger Passwörter.':'Nicht gefunden. Ein langes, einzigartiges Passwort steht auf keiner Liste.'),H('p','lab-note','Echte Systeme nehmen absichtlich langsame Hashverfahren (bcrypt, Argon2). Dann dauert jeder Rateversuch länger und Millionen Versuche werden teuer. SHA-256 ist hier nur zur Anschauung.'))}),lr);
+  stage.append(leak,next('phish','Weiter zu Phishing'))},
+
+ phish(){stage.append(doc(`<h3>2 · Phishing: Wenn das Passwort direkt abgefangen wird</h3>
+ <p><strong>Ziel der Angreifer:</strong> Ihr Passwort im Klartext. Der Hash auf dem Server hilft dagegen nicht, denn Sie tippen das Passwort selbst auf der falschen Seite ein.</p>
+ <p><strong>Was passiert:</strong> Sie bekommen eine Mail. Der Link führt auf eine Seite, die genau gleich aussieht. Achten Sie auf die Adresszeile: <code>${REAL}</code> gegen <code>${FAKE}</code>. Beide haben ein Schloss; HTTPS sagt nur, dass die Verbindung verschlüsselt ist, nicht, wem die Seite gehört.</p>`));
+  if(!Object.values(DB.users).some(u=>u.hash))stage.append(H('p','n-bad','Legen Sie zuerst in Schritt 1 ein Konto mit Passwort an.'));
+  const mail=H('div','n-letter');mail.innerHTML=`<strong>Von:</strong> fanclub@fetchncatch-service.example<br><strong>Betreff:</strong> Ihr Fanclub-Konto wird in 24 Stunden gesperrt<br><br>Bitte bestätigen Sie Ihre Daten, sonst verfallen Ihre Vorverkaufsrechte.<br><u>Jetzt bestätigen</u> → https://${FAKE}/`;stage.append(mail);
+  const c=H('div','n-cols');const em=H('input','lab-input');em.value=Object.keys(DB.users)[0]||'fan@example.com';const pw=H('input','lab-input');pw.type='password';pw.placeholder='Ihr Passwort aus Schritt 1';const out=H('div');
+  const f=H('div','');f.append(em,pw,act('Anmelden',()=>{if(!pw.value)return;stolen={email:em.value,pw:pw.value};out.replaceChildren(H('pre','n-file',`POST https://${FAKE}/login\nServer der Angreifer speichert im Klartext:\n  ${em.value} / ${pw.value}\nWeiterleitung auf die echte Seite. Sie merken nichts.`))},true));
+  c.append(site(FAKE,f),H('div',''));c.lastChild.append(out);stage.append(c);
+  const atk=H('div','n-box');atk.append(H('h4','','Die Angreifer melden sich auf der echten Seite an'));const ar=H('div');
+  atk.append(act('Mit dem gestohlenen Passwort anmelden',async()=>{if(!stolen){ar.replaceChildren(H('p','lab-note','Erst auf der gefälschten Seite anmelden.'));return}const u=DB.users[stolen.email];const ok=u&&u.hash&&await sha(u.salt+stolen.pw)===u.hash;
+   ar.replaceChildren(H('p',ok?'n-bad':'n-ok',ok?'Erfolg für die Angreifer: Das Konto gehört jetzt ihnen.':'Fehlgeschlagen (Passwort oder Konto passt nicht zu Schritt 1).'),H('p','lab-note','Hilft dagegen: Zwei-Faktor-Anmeldung, ein Passwortmanager (füllt nur auf der echten Domain aus) oder ein Passkey.'))}),ar);
+  stage.append(atk,next('pk','Weiter zum Passkey'))},
+
+ pk(){stage.append(doc(`<h3>3 · Passkey: Anmelden ohne Geheimnis auf dem Server</h3>
+ <p><strong>Ziel:</strong> Anmelden, ohne dass irgendein Geheimnis eingetippt, übertragen oder auf dem Server gespeichert wird.</p>
+ <p><strong>Wie es funktioniert:</strong> Beim Anlegen erzeugt Ihr Gerät ein <strong>Schlüsselpaar</strong>. Der <strong>private Schlüssel</strong> bleibt auf dem Gerät. Der Server bekommt nur den <strong>öffentlichen Schlüssel</strong>. Bei der Anmeldung schickt der Server eine Zufallszahl (<em>Challenge</em>). Ihr Gerät unterschreibt sie mit dem privaten Schlüssel, nachdem Sie Fingerabdruck, Gesicht oder Geräte-PIN bestätigt haben. Der Server prüft die Unterschrift mit dem öffentlichen Schlüssel.</p>
+ <p><strong>Wo liegt der Passkey?</strong> Im Gerät, geschützt durch einen Sicherheitschip (z. B. Secure Enclave, TPM) und die Gerätesperre. Meist synchronisiert ihn ein Passwortmanager verschlüsselt auf Ihre anderen Geräte (iCloud-Schlüsselbund, Google Passwortmanager, 1Password). Der Fingerabdruck verlässt das Gerät nie; er entsperrt nur den Schlüssel.</p>
+ <p><strong>Warum hilft das gegen Phishing?</strong> Jeder Passkey ist an die Domain gebunden, für die er angelegt wurde. Der Browser bietet ihn nur dort an.</p>`));
+  const em=Object.keys(DB.users)[0]||'fan@example.com';
+  const c=H('div','n-cols');const dev=H('div','n-machine');dev.append(H('h4','','📱 Ihr Gerät: Passkey-Speicher'));const kc=H('div');dev.append(kc);
+  const srv=H('div','n-machine');srv.append(H('h4','','🖥 Server '+REAL));const sdb=H('div');srv.append(sdb);
+  const logb=H('div','n-box');logb.append(H('h4','','Was gerade passiert'));const lg=H('pre','n-file');lg.style.minHeight='160px';logb.append(lg);
+  c.append(dev,srv);
+  function drawK(){kc.replaceChildren();const ks=Object.entries(KEYCHAIN);if(!ks.length)kc.append(H('p','lab-note','noch keine Passkeys'));for(const[d,k]of ks){kc.append(H('pre','n-file',`Domain:  ${d}\nKonto:   ${k.email}\nPrivater Schlüssel: 🔒 nicht auslesbar`))}sdb.replaceChildren(serverTable())}
+  const say=t=>{lg.textContent=t};
+  const real=H('div','');const r1=act('Passkey anlegen',async()=>{const kp=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},false,['sign','verify']);const jwk=await crypto.subtle.exportKey('jwk',kp.publicKey);
+   KEYCHAIN[REAL]={email:em,privateKey:kp.privateKey};DB.users[em]={...(DB.users[em]||{}),publicKey:kp.publicKey,pubText:jwk.x+jwk.y};
+   say(`1. Server: „Lege einen Passkey für ${REAL} an.“\n2. Gerät fragt nach Fingerabdruck. ✔\n3. Gerät erzeugt Schlüsselpaar (ECDSA P-256).\n4. Privater Schlüssel bleibt im Gerät.\n5. Öffentlicher Schlüssel geht an den Server:\n   ${(jwk.x+jwk.y).slice(0,40)}…`);drawK()},true);
+  const r2=act('Mit Passkey anmelden',async()=>{const k=KEYCHAIN[REAL];if(!k){say('Kein Passkey vorhanden. Erst anlegen.');return}const ch=rnd(16);
+   const sig=await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},k.privateKey,enc.encode(ch+REAL));const ok=await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},DB.users[k.email].publicKey,sig,enc.encode(ch+REAL));
+   say(`1. Server schickt Challenge: ${ch}\n2. Browser prüft Domain: ${REAL} ✔ Passkey vorhanden\n3. Fingerabdruck bestätigt ✔\n4. Gerät unterschreibt Challenge + Domain:\n   ${hex(sig).slice(0,40)}…\n5. Server prüft mit öffentlichem Schlüssel: ${ok?'gültig → angemeldet':'ungültig'}`)});
+  real.append(H('p','lab-note','Echte Seite'),strip(r1,r2));
+  const fake=H('div','');fake.append(H('p','lab-note','Gefälschte Seite aus der Mail'),act('Mit Passkey anmelden',()=>{say(`1. Gefälschte Seite fragt den Browser nach einem Passkey.\n2. Browser sucht einen Passkey für ${FAKE}: keiner vorhanden.\n3. Der Passkey für ${REAL} wird nicht angeboten, weil die Domain nicht passt.\n→ Die Angreifer bekommen nichts. Es gibt nichts zum Abtippen.`)}));
+  const leak=H('div','');leak.append(H('p','lab-note','Datenleck beim Server'),act('Angreifer nutzen den gestohlenen öffentlichen Schlüssel',async()=>{const u=DB.users[em];if(!u||!u.publicKey){say('Erst einen Passkey anlegen.');return}
+   const kp=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},false,['sign','verify']);const ch=rnd(16);const sig=await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},kp.privateKey,enc.encode(ch+REAL));const ok=await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},u.publicKey,sig,enc.encode(ch+REAL));
+   say(`Angreifer kennen den öffentlichen Schlüssel, aber nicht den privaten.\nSie unterschreiben die Challenge mit einem eigenen Schlüssel.\nServer prüft: ${ok?'gültig':'ungültig → abgelehnt'}\nEin öffentlicher Schlüssel ist für Angreifer wertlos.`)}));
+  const cc=H('div','n-cols3');cc.append(site(REAL,real),site(FAKE,fake),leak);stage.append(cc,logb,c);drawK();stage.append(next('vgl','Weiter zum Vergleich'))},
+
+ vgl(){stage.append(doc(`<h3>4 · Passwort und Passkey im Vergleich</h3><table>
+ <tr><th></th><th>Passwort</th><th>Passkey</th></tr>
+ <tr><td>Was ist geheim?</td><td>das Passwort, das Sie kennen</td><td>der private Schlüssel im Gerät</td></tr>
+ <tr><td>Wo liegt es?</td><td>in Ihrem Kopf oder Passwortmanager</td><td>im Gerät, oft verschlüsselt synchronisiert</td></tr>
+ <tr><td>Was speichert der Server?</td><td>Salt und Hash des Passworts</td><td>nur den öffentlichen Schlüssel</td></tr>
+ <tr><td>Was wird übertragen?</td><td>das Passwort selbst (über HTTPS)</td><td>nur eine Unterschrift unter eine Zufallszahl</td></tr>
+ <tr><td>Datenleck beim Server</td><td>schwache Passwörter lassen sich erraten</td><td>öffentlicher Schlüssel ist wertlos</td></tr>
+ <tr><td>Gefälschte Seite</td><td>Passwort wird eingetippt und gestohlen</td><td>Browser bietet den Passkey nicht an</td></tr>
+ <tr><td>Wiederverwendung</td><td>gefährlich: ein Leck öffnet viele Konten</td><td>jeder Dienst bekommt ein eigenes Schlüsselpaar</td></tr></table>
+ <h3>Ist mein Passwort schon geleakt? (k-Anonymität)</h3>
+ <p>Dienste wie Have I Been Pwned kennen Milliarden geleakter Passwörter. Damit Sie prüfen können, ohne Ihr Passwort zu verraten, schickt Ihr Gerät nur die <strong>ersten fünf Zeichen</strong> des SHA-1-Hashes. Der Dienst antwortet mit allen bekannten Hashes, die so beginnen, oft Hunderte. Den Vergleich macht Ihr Gerät.</p>`));
+  const b=H('div','n-box');const f=H('input','lab-input');f.value='sommer2026';const o=H('div');b.append(f,act('SHA-1 berechnen (lokal)',async()=>{const h=(await sha(f.value,'SHA-1')).toUpperCase();const d=H('div','n-file');const m=H('mark','',h.slice(0,5));d.append(m,document.createTextNode(h.slice(5)));o.replaceChildren(d,H('p','lab-note','An den Dienst ginge nur: GET https://api.pwnedpasswords.com/range/'+h.slice(0,5)+'. In diesem Lab wird nichts gesendet.'))},true),o);stage.append(b)}
+ };
+ show('ziel');
 }
 
 /* ---------------- 4 Human JSON Reader ---------------- */
@@ -779,33 +1228,20 @@ function labJsonReader(root){
  draw();
 }
 
-/* ---------------- 5 Fake Site ---------------- */
-function labFakeSite(root){
- const REAL='login.fetchncatch.example';
- const g=grid();root.append(g);
- for(const [domain,real] of [[REAL,true],['login-fetchncatch.example',false]]){
-  const p=pane(real?'Seite A':'Seite B');const site=H('div','x-site');const bar=H('div','x-bar','🔒 https://'+domain+'/');const body=H('div','x-body');
-  body.append(H('strong','','fetch\'n\'catch Fanclub · Login'));const mail=H('input');mail.value='fan@example.org';const pw=H('input');pw.type='password';pw.placeholder='Fantasie-Passwort';
-  body.append(mail,pw);const log=H('div');
-  body.append(strip(act('Mit Passwort anmelden',()=>{if(!pw.value)return log.replaceChildren(note('Bitte ein Fantasie-Passwort eingeben.'));const s=[['POST https://'+domain+'/login',true]];if(real)s.push(['Server vergleicht den Hash des Passworts: angemeldet',true]);else s.push(['Server der Angreifer speichert: '+mail.value+' / '+pw.value,false],['Weiterleitung zur echten Seite, Sie merken nichts',false]);log.replaceChildren(steps(s))},true),act('Mit Passkey anmelden',()=>{const s=[['Seite fragt den Browser nach einem Passkey für '+domain,true]];if(domain===REAL)s.push(['Passkey gefunden, Gerät signiert nach Fingerabdruck',true],['Server prüft die Signatur: angemeldet',true]);else s.push(['Kein Passkey für '+domain+' vorhanden',false],['Der Passkey für '+REAL+' bleibt gesperrt. Die Angreifer bekommen nichts.',true]);log.replaceChildren(steps(s))})),log);
-  site.append(bar,body);p.append(site);g.append(p)}
- const h=pane('Ist mein Passwort schon geleakt? (k-Anonymität)');root.append(h);
- const f=field(h,'Fantasie-Passwort','sommer2026');const out=H('div');h.append(act('SHA-1 berechnen (lokal)',async()=>{if(!f.value)return;const buf=await crypto.subtle.digest('SHA-1',new TextEncoder().encode(f.value));const hex=[...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join('').toUpperCase();const d=H('div','x-tree x-hash');const m=H('mark','',hex.slice(0,5));d.append(m,document.createTextNode(hex.slice(5)));out.replaceChildren(d,note('An die API ginge nur: GET https://api.pwnedpasswords.com/range/'+hex.slice(0,5)+'. Die Antwort ist eine Liste vieler Hashes mit diesem Anfang. Den Vergleich macht Ihr Rechner. In diesem Lab wird nichts gesendet.'))},true),out);
-}
 
 LABS.push(
- {id:'router',group:'Client & Server',title:'Mein WLAN-Router',summary:'DHCP, DNS, NAT und Portweiterleitung einstellen und Störungen beheben.',intro:'Ein neuer Router, ein Laptop und ein Raspberry Pi mit eigener Webseite. Warum hat der Laptop innen eine andere IP-Adresse als außen? Und warum kommt ein fremder Rechner nicht einfach auf den Pi?',stories:['US4.1','US4.5','US3.1'],concepts:['http','url','hosting','security'],sources:['rfc1918','dhcp','dns'],questions:['Welche Aufgabe haben DHCP, DNS und NAT in diesem Netz? Erklären Sie je in einem Satz.','Warum klappt ping 9.9.9.9, aber www.fetchncatch.example nicht?','Warum ist es für die Sicherheit sinnvoll, dass Anfragen von außen ohne Weiterleitung verworfen werden?'],hint:'Innen: private Adressen (192.168.x.x), vom DHCP verteilt. Außen: eine öffentliche Adresse für alle Geräte. Der Router merkt sich, welches Gerät eine Verbindung begonnen hat.',render:labRouter},
- {id:'upload',group:'Client & Server',title:'Upload: Warum 404?',summary:'Dateien per SFTP hochladen, DocumentRoot finden, Groß- und Kleinschreibung reparieren.',intro:'Lokal funktioniert die Seite. Nach dem Upload zeigt der Browser 404 oder ein kaputtes Bild. Laden Sie hoch, rufen Sie die Seite auf und finden Sie heraus, wo die Dateien liegen müssen.',stories:['US4.1','US3.1','US2.2'],concepts:['hosting','webserver','root','file','url'],sources:['server','dir','url'],questions:['Warum liefert der Webserver /home/kunde42/index.html nicht aus?','Warum funktioniert das Bild lokal, aber nicht auf dem Server?','Wie viele HTTP-Requests löst der Aufruf der Startseite in diesem Beispiel aus?'],hint:'URL-Pfad + DocumentRoot = Dateipfad. Linux-Server unterscheiden Logo.JPG und logo.jpg. Jede eingebundene Datei ist ein eigener Request.',render:labUpload},
- {id:'git-where',group:'Produktentscheidungen',title:'Git: Wo liegt meine Änderung?',summary:'add, commit, push, restore, revert und Branches in vier Bereichen verfolgen.',intro:'Eine Änderung kann an vier Orten liegen: in der Datei, im Staging, im lokalen Repository und auf GitHub. Nur der letzte Ort ist für andere sichtbar und übersteht einen verlorenen Laptop.',stories:['US2.6','US4.1'],concepts:['git','hosting'],sources:['gitbasics','gitrevert','gitbranch'],questions:['Ihre Kollegin sieht Ihre Änderung nicht. Welche zwei Ursachen sind möglich?','Was ist der Unterschied zwischen git restore und git revert?','Wozu dient ein Branch, wenn die Live-Seite von main kommt?'],hint:'restore verwirft Änderungen, die noch nicht committed sind. revert erzeugt einen neuen Commit, der einen alten rückgängig macht. Gepusht ist erst, was auf GitHub angekommen ist.',render:labGitWhere},
+ {id:'router',group:'Client & Server',title:'Mein Heimnetz',summary:'Router einrichten, mit zwei Rechnern Befehle ausführen, Webseiten öffnen, Störungen finden.',intro:'Ein neuer Router, Ihr Laptop und der Rechner Ihrer Mitbewohnerin. Dahinter das Internet mit seinen Routern und zwei Servern. Richten Sie den Router mit den Unterlagen ein und verfolgen Sie mit ipconfig, ping, nslookup, traceroute und dem Browser, welchen Weg Ihre Anfragen nehmen.',stories:['US4.1','US4.5','US3.1'],concepts:['http','url','hosting','security'],sources:['rfc1918','dhcp','dns'],questions:['Welche Aufgabe haben DHCP, DNS und NAT? Erklären Sie je in einem Satz.','Warum klappt ping 198.51.100.80, aber nicht der Aufruf von www.fetchncatch.example, wenn der DNS-Server falsch eingetragen ist?','Warum kommt ein Rechner im Internet ohne Portfreigabe nicht an Sams Rechner heran, obwohl Sam selbst surfen kann?'],hint:'Gehen Sie bei Störungen von innen nach außen vor: WLAN, IP-Adresse, Router, Internet per IP, DNS, Webseite.',render:labNetz},
+ {id:'upload',group:'Client & Server',title:'Upload: Von der Mail des Anbieters zur Website',summary:'Mit den richtigen Zugangsdaten per SFTP anmelden, Dateien hochladen, Fehler finden.',intro:'Ihr Webhosting ist eingerichtet. In der Mail des Anbieters stehen viele Zugangsdaten: für SFTP, E-Mail, Datenbank und Kundenportal. Melden Sie sich mit den richtigen an, laden Sie die Seite des Buchclubs hoch und prüfen Sie im Browser, ob alles ankommt.',stories:['US4.1','US3.1','US2.2'],concepts:['hosting','webserver','root','file','url'],sources:['sftp','server','dir'],questions:['Warum landet der Benutzer kunde42-blog in einem anderen Ordner als kunde42?','Warum zeigt www.kunde42.example nach dem Upload in den Ordner / nichts Neues?','Das Bild funktioniert lokal, auf dem Server nicht. Warum, und wie beheben Sie es?'],hint:'Startverzeichnis (wo der Benutzer landet) und Document Root (was der Webserver ausliefert) sind zwei verschiedene Dinge. Linux-Server unterscheiden Groß- und Kleinschreibung.',render:labFtp},
+ {id:'git-where',group:'Produktentscheidungen',title:'Git im Team: Wo liegt meine Änderung?',summary:'Arbeitsordner, Staging, lokales Repository, GitHub und der Rechner einer Kollegin.',intro:'Sie und Kim arbeiten an derselben Website. Jede Änderung wandert vom Arbeitsordner über das Staging ins lokale Repository und von dort zu GitHub. Erst dann sieht Kim sie, und erst dann ist sie gegen Verlust gesichert.',stories:['US2.6','US4.1'],concepts:['git','hosting'],sources:['gitbasics','gitremote','gitrevert','gitbranch'],questions:['Kim sieht Ihre Änderung nicht. Welche zwei Ursachen sind möglich?','Warum wird Ihr git push abgelehnt, nachdem Kim gepusht hat, und was tun Sie?','Was ist der Unterschied zwischen git restore und git revert?'],hint:'Gepusht ist erst, was auf GitHub angekommen ist. revert erzeugt einen neuen Commit; restore verwirft Ungespeichertes.',render:labGitTeam},
  {id:'json-reader',group:'APIs',title:'Human JSON Reader',summary:'Pfade in JSON-Antworten lesen: Felder, Ebenen, Listen, Schleifen.',intro:'Die Band fetch\'n\'catch liefert ihre Daten über eine API. Lesen Sie die Antworten ohne KI und schreiben Sie den Pfad zum gesuchten Wert. Erst einfache Felder, dann verschachtelte Objekte, Listen und eine Schleife.',stories:['US3.3','US3.4','US2.1'],concepts:['json','api','fetch','js'],sources:['json','fetch'],questions:['Woran erkennen Sie im JSON eine Liste? Was brauchen Sie, um einen Wert daraus zu lesen?','Warum liefert daten.konzerte.ort undefined?','Wann brauchen Sie eine Schleife statt eines Index?'],hint:'{ } ist ein Objekt: Zugriff mit .name. [ ] ist eine Liste: Zugriff mit [0]. Zählung beginnt bei 0.',render:labJsonReader},
- {id:'fake-site',group:'Tracking & Verantwortung',title:'Fake Site Test',summary:'Phishing-Login, Passkey und k-Anonymität beim Passwort-Check ausprobieren.',intro:'Zwei Login-Seiten sehen gleich aus. Eine gehört der Band, die andere Angreifern. Melden Sie sich auf beiden an, einmal mit Passwort und einmal mit Passkey. Verwenden Sie nur ein Fantasie-Passwort.',stories:['US4.5','US4.3'],concepts:['security','browser','url'],sources:['passkeys','pwned'],questions:['Woran erkennen Sie die gefälschte Seite?','Warum schützt ein Passkey vor dieser Fälschung, ein Passwort aber nicht?','Was erfährt der Passwort-Check-Dienst bei der Range-Abfrage über Ihr Passwort?'],hint:'Ein Passkey ist an die Domain gebunden, für die er erstellt wurde. Ein Passwort tippt man überall ein, wo man es für richtig hält.',render:labFakeSite});
+ {id:'fake-site',group:'Tracking & Verantwortung',title:'Passwort, Phishing und Passkey',summary:'Was der Server speichert, wie Phishing funktioniert und warum Passkeys davor schützen.',intro:'Sie melden sich beim Fanclub an, einmal mit Passwort, einmal mit Passkey. Sie sehen, was der Server speichert, wie eine gefälschte Seite an Ihr Passwort kommt und warum sie mit einem Passkey nichts bekommt.',stories:['US4.5','US4.3'],concepts:['security','browser','url'],sources:['owasppw','passkeys','webauthn','pwned'],questions:['Warum speichert ein Server einen Hash mit Salt und nicht das Passwort?','Warum schützt der Hash nicht vor Phishing, ein Passkey aber schon?','Was erfährt ein Angreifer, wenn er die Datenbank mit den öffentlichen Schlüsseln stiehlt?'],hint:'Ein Passwort ist ein geteiltes Geheimnis, das man eintippt. Beim Passkey bleibt das Geheimnis im Gerät und ist an eine Domain gebunden.',render:labPasskey});
 
 Object.assign(LAB_TASKS,{
- router:['Im Heimnetz verteilt der Router private Adressen (DHCP), beantwortet Namensfragen (DNS) und übersetzt beim Weg ins Internet die Absenderadresse (NAT). Von außen ist nur die öffentliche Adresse des Routers sichtbar.','Tragen Sie die Zugangskennung ein, verbinden Sie den Laptop und öffnen Sie die Seite. Rufen Sie dann den Pi von außen auf. Bearbeiten Sie anschließend die vier Störfälle: erst testen, dann Ursache benennen, dann beheben.'],
- upload:['Der Webserver liefert nur Dateien aus seinem DocumentRoot aus. Der URL-Pfad wird an diesen Ordner angehängt. Auf Linux-Servern sind Logo.JPG und logo.jpg zwei verschiedene Dateien.','Laden Sie in den Startordner hoch und rufen Sie / auf. Finden Sie den richtigen Zielordner. Reparieren Sie dann das Bild, entweder über den Dateinamen oder über das src-Attribut, und laden Sie erneut hoch.'],
- 'git-where':['git add merkt eine Änderung vor, git commit speichert sie lokal mit Nachricht, git push überträgt Commits zu GitHub. Erst dann sehen andere die Änderung, und erst dann ist sie gegen Verlust gesichert.','Ändern Sie die Datei und bringen Sie die Änderung auf die Live-Seite. Bauen Sie einen Fehler ein, veröffentlichen Sie ihn und nehmen Sie ihn mit revert zurück. Probieren Sie ein Design im Branch, ohne die Live-Seite zu ändern. Testen Sie zum Schluss „Laptop geht verloren“.'],
+ router:['Im Heimnetz verteilt der Router private Adressen (DHCP), leitet Namensfragen weiter (DNS) und ersetzt beim Weg ins Internet die Absenderadresse durch seine öffentliche (NAT). Von außen ist nur die öffentliche Adresse sichtbar.','Verbinden Sie den Laptop mit dem WLAN (Schlüssel auf dem Aufkleber). Prüfen Sie mit ipconfig und ping, wie weit Sie kommen. Öffnen Sie im Browser die Router-Oberfläche und tragen Sie die Internet-Zugangsdaten ein. Öffnen Sie dann www.fetchncatch.example und verfolgen Sie den Weg mit traceroute. Starten Sie auf Sams Rechner einen Webserver und rufen Sie ihn vom Laptop und von außen auf. Bearbeiten Sie zum Schluss die Störfälle.'],
+ upload:['Ein Hosting-Anbieter schickt viele Zugangsdaten. Für Dateien brauchen Sie die SFTP-Daten. Jeder SFTP-Benutzer landet in seinem Startverzeichnis; der Webserver liefert nur den Document Root aus.','Melden Sie sich zuerst mit den richtigen Daten an. Laden Sie die Dateien des Buchclubs so hoch, dass www.kunde42.example sie zeigt. Beheben Sie das fehlende Bild. Melden Sie sich dann als Blog-Benutzer an und bringen Sie den Blog auf blog.kunde42.example. Prüfen Sie zum Schluss, ob private Dateien öffentlich geworden sind.'],
+ 'git-where':['git add merkt vor, git commit speichert lokal, git push überträgt zu GitHub, git pull holt die Commits anderer. Erst auf GitHub ist eine Änderung für andere sichtbar und gegen Verlust gesichert.','Arbeiten Sie die Aufgabenliste rechts ab. Ändern Sie die Datei mit den Editor-Knöpfen und tippen Sie die Git-Befehle im Terminal. Lassen Sie Kim zwischendurch etwas ändern, committen und pushen. Die Hilfe unten erklärt jeden Befehl.'],
  'json-reader':['Eine API antwortet mit JSON: Objekte in { }, Listen in [ ]. Jeder Punkt im Pfad geht eine Ebene tiefer, ein Index wählt ein Element aus einer Liste.','Bearbeiten Sie die Stufen nacheinander ohne KI. Klicken Sie im JSON auf einen Wert, wenn Sie Ihren Pfad prüfen wollen. In Stufe 4 ergänzen Sie die Bedingung einer Schleife.'],
- 'fake-site':['Phishing-Seiten imitieren echte Seiten unter einer ähnlichen Domain. Ein Passwort gibt man ein, wo man es für richtig hält; ein Passkey wird vom Browser nur der Domain gegeben, für die er registriert ist.','Melden Sie sich auf beiden Seiten mit einem Fantasie-Passwort an und vergleichen Sie, was passiert. Wiederholen Sie es mit Passkey. Berechnen Sie zum Schluss den Hash eines Fantasie-Passworts und sehen Sie, was an den Prüfdienst ginge.']
+ 'fake-site':['Ein Server speichert von einem Passwort nur Salt und Hash. Gegen Phishing hilft das nicht, weil das Passwort direkt auf der falschen Seite eingetippt wird. Ein Passkey ist ein Schlüsselpaar: Der private Schlüssel bleibt im Gerät und wird nur der richtigen Domain angeboten.','Gehen Sie die vier Schritte der Reihe nach durch: Konto mit Passwort anlegen und ein Datenleck simulieren, auf die gefälschte Seite hereinfallen, einen Passkey anlegen und auf beiden Seiten verwenden, zum Schluss vergleichen.']
 });
 })();
 
