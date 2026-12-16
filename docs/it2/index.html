@@ -92,7 +92,7 @@ function renderBoard(){
  if(!items.length)lane.append(el('div','empty','Keine Einträge'));board.append(lane);}
 }
 narrow.addEventListener('change',()=>{laneState.clear();if(view==='kanban'&&loadedAt)renderBoard();});
-function render(){if(view==='kanban'){setupFilters();renderBoard();}else if(view==='issues'){setupFilters();renderIssues();}else renderMilestones();$('stamp').textContent=source+' · Stand '+new Intl.DateTimeFormat('de-DE',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Berlin'}).format(new Date(loadedAt));}
+function render(){if(Array.isArray(data))data=data.filter(i=>!(i.labels||[]).some(l=>(l.name||l)==='feedback'));if(view==='kanban'){setupFilters();renderBoard();}else if(view==='issues'){setupFilters();renderIssues();}else renderMilestones();$('stamp').textContent=source+' · Stand '+new Intl.DateTimeFormat('de-DE',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Berlin'}).format(new Date(loadedAt));}
 async function load(force=false){if(view==='kanban'){const snapshot=deploymentSnapshot();if(!snapshot){setMessage('Noch kein Kanban-Export verfügbar. Bitte den Export als Lehrender ausführen.');$('count').textContent='Kein Export';return;}data=snapshot.data;loadedAt=snapshot.time;source='Project 5 (Export)';render();return;}const cached=readCache(),snapshot=deploymentSnapshot();if(!force&&cached){data=cached.data;loadedAt=cached.time;source='GitHub (Zwischenspeicher)';render();if(Date.now()-loadedAt<120000)return;}$('refresh').disabled=true;setMessage('');try{let fresh=await fetchAll(view);if(view==='issues')fresh=fresh.filter(i=>!i.pull_request);data=fresh;loadedAt=Date.now();source='GitHub (live)';writeCache();render();}catch(e){if(!loadedAt){const fallback=cached||snapshot;if(fallback){data=fallback.data;loadedAt=fallback.time;source=cached?'GitHub (Zwischenspeicher)':'GitHub (Stand der Veröffentlichung)';render();}}if(!loadedAt){$('results').replaceChildren(el('div','empty','Keine Daten geladen.'));$('count').textContent='Abruf fehlgeschlagen';}setMessage(e.message+(loadedAt?' Es werden zuletzt verfügbare Daten angezeigt; der Stand ist unten angegeben.':''));}finally{$('refresh').disabled=false;}}
 const STORY_TITLES = {
   "US1.1": [
@@ -1310,7 +1310,7 @@ function learningEvent(category,action,name){if(typeof window.it2LearningEvent==
 <script>
 (function(){
 'use strict';
-/* Adresse des Feedback-Skripts auf dem Übungsserver. Leer lassen = Weg über GitHub (Anmeldung bei GitHub nötig). */
+/* Adresse des Feedback-Relays (learning-fair/knowledge-map, server/feedback-relay/feedback.php). Leer lassen = Weg über GitHub (Anmeldung bei GitHub nötig). */
 const FEEDBACK_URL='';
 const ISSUE_REPO='wgruel/it2';
 if(new URLSearchParams(location.search).get('embed')==='1'){document.getElementById('fb-btn').remove();document.getElementById('fb-panel').remove();return}
@@ -1344,7 +1344,7 @@ function githubLink(daten){
   return 'https://github.com/'+ISSUE_REPO+'/issues/new?template=feedback.md&labels=feedback&title='+encodeURIComponent(titel)+'&body='+encodeURIComponent(body);
 }
 $('fb-send').addEventListener('click',async()=>{
-  const daten={kontext:($('fb-ctx-input').value||kontext()).trim(),url:location.href,email:$('fb-mail').value.trim(),verbesserung:$('fb-what').value.trim(),vorschlag:$('fb-how').value.trim(),website:$('fb-website').value};
+  const daten={ziel:'it2',kontext:($('fb-ctx-input').value||kontext()).trim(),url:location.href,email:$('fb-mail').value.trim(),verbesserung:$('fb-what').value.trim(),vorschlag:$('fb-how').value.trim(),website:$('fb-website').value};
   if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(daten.email)){msg('Bitte eine gültige E-Mail-Adresse eingeben.','fb-err');$('fb-mail').focus();return}
   if(daten.verbesserung.length<5){msg('Bitte beschreiben Sie, was verbessert werden könnte.','fb-err');$('fb-what').focus();return}
   try{localStorage.setItem('it2-fb-mail',daten.email)}catch(e){}
